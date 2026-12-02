@@ -37,7 +37,31 @@ not come back. The full table is in [`detect.go`](detect.go).
   token is stored in `%APPDATA%\LeakPok\config.json` and is never written to a log.
 
 Nothing else leaves the computer: no telemetry, no other files read, no interaction with the poker
-client.
+client. The only other connection is the update check below, which goes to GitHub and sends nothing
+about you.
+
+## Automatic updates
+
+A few minutes after start-up, then every 6 hours, the agent asks GitHub for the latest release of
+this repository (`api.github.com/repos/JulienGadanho/leakpok-client/releases/latest`). The LeakPok
+server plays no part in it. When a newer version exists, the agent downloads it next to its own exe
+and installs it only if every check passes:
+
+1. the SHA-256 matches the one published with the release;
+2. Windows accepts the Authenticode signature (trusted chain, revocation, timestamp);
+3. the signer is **SecureMyData**, with a certificate issued by Microsoft's code signing authority
+   (`Microsoft ID Verified CS …`);
+4. the version written inside the signed exe is the release's version and is newer than the
+   installed one, so an older signed exe cannot be pushed back under a new tag.
+
+It then waits for any upload in progress to finish, swaps the exe and restarts. Publishing an update
+therefore takes the GitHub account, a manual approval of the release, and the Azure identity that
+signs. The checks are in [`update.go`](update.go), [`signer.go`](signer.go) and
+[`update_windows.go`](update_windows.go); the release workflow replays them on the signed exe before
+publishing it.
+
+The **Install updates automatically** box in the Settings tab turns this off: the agent then only
+shows a link to the new release. Builds you compile yourself are never replaced.
 
 ## Verifying the downloaded exe
 
@@ -67,6 +91,8 @@ See [BUILD.md](BUILD.md) (in French).
 | `chunk.go` | Splitting into size-bounded zips |
 | `detect.go` | Table of auto-detected folders |
 | `watcher.go` | Automatic upload every 10 minutes |
+| `update.go`, `updater.go` | Update check on GitHub releases, download, SHA-256 |
+| `signer.go`, `update_windows.go` | Signature and publisher checks, exe replacement |
 | `config.go` | `%APPDATA%\LeakPok\config.json` config, migrations |
 | `autostart_*.go` | Start with Windows (`Run` key) |
 | `singleinstance_*.go` | Only one instance at a time |

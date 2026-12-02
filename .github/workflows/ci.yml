@@ -29,6 +29,18 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # Le vérificateur de l'auto-update est testé contre le vrai exe de la dernière release
+      # (signature Windows, éditeur SecureMyData, version inscrite dans l'exe).
+      - name: Dernière release signée
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -p leakpok-agent.exe -D "$RUNNER_TEMP/signed"
+          echo "LEAKPOK_SIGNED_EXE=$RUNNER_TEMP/signed/leakpok-agent.exe" >> "$GITHUB_ENV"
+          echo "LEAKPOK_SIGNED_VERSION=${tag#v}" >> "$GITHUB_ENV"
+
       - name: Tests
         run: go test ./...
 

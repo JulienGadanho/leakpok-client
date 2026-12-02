@@ -3,6 +3,8 @@
 package main
 
 import (
+	"time"
+
 	"golang.org/x/sys/windows"
 )
 
@@ -15,19 +17,30 @@ const instanceMutexName = `Local\LeakPokImport`
 // acquireSingleInstance tente de prendre le mutex. ok=false → une instance tourne déjà :
 // on prévient l'utilisateur (l'app existante est peut-être juste cachée dans le tray) et
 // l'appelant doit quitter. Le mutex est libéré par l'OS à la mort du process — pas de release
-// explicite à gérer.
-func acquireSingleInstance() (ok bool) {
+// explicite à gérer. wait > 0 (relance après mise à jour) : on laisse à l'ancienne version le
+// temps de se terminer avant de conclure.
+func acquireSingleInstance(wait time.Duration) (ok bool) {
 	name, err := windows.UTF16PtrFromString(instanceMutexName)
 	if err != nil {
 		return true // improbable ; ne jamais bloquer le lancement pour ça
 	}
-	_, err = windows.CreateMutex(nil, false, name)
-	if err == windows.ERROR_ALREADY_EXISTS {
-		title, _ := windows.UTF16PtrFromString("LeakPok")
-		msg, _ := windows.UTF16PtrFromString(
-			"LeakPok is already running.\n\nLook in the notification area (next to the clock) — the spade icon opens the window.")
-		windows.MessageBox(0, msg, title, windows.MB_OK|windows.MB_ICONINFORMATION)
-		return false
+	deadline := time.Now().Add(wait)
+	for {
+		h, err := windows.CreateMutex(nil, false, name)
+		if err != windows.ERROR_ALREADY_EXISTS {
+			return true
+		}
+		// Fermer notre poignée : sinon le mutex resterait ouvert par nous et ne disparaîtrait
+		// jamais, même après la fin de l'autre instance.
+		windows.CloseHandle(h)
+		if time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
 	}
-	return true
+	title, _ := windows.UTF16PtrFromString("LeakPok")
+	msg, _ := windows.UTF16PtrFromString(
+		"LeakPok is already running.\n\nLook in the notification area (next to the clock) — the spade icon opens the window.")
+	windows.MessageBox(0, msg, title, windows.MB_OK|windows.MB_ICONINFORMATION)
+	return false
 }

@@ -14,18 +14,25 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 )
 
-const version = "1.0.3"
+const version = "1.0.4"
 
 func main() {
 	// Sans argument (double-clic) : la fenêtre. --tray (autostart Windows) : GUI cachée dans la
-	// zone de notification. Les sous-commandes gardent la CLI (non soumise au mutex).
-	if len(os.Args) < 2 || os.Args[1] == "--tray" {
-		if !acquireSingleInstance() {
+	// zone de notification. --updated : lancé par une mise à jour automatique, pendant que
+	// l'ancienne version se termine (on attend qu'elle libère le mutex). Les sous-commandes gardent
+	// la CLI (non soumise au mutex).
+	if gui, tray, updated := guiArgs(os.Args[1:]); gui {
+		var wait time.Duration
+		if updated {
+			wait = 30 * time.Second
+		}
+		if !acquireSingleInstance(wait) {
 			return // une instance tourne déjà (message affiché côté Windows)
 		}
-		runGUI(len(os.Args) >= 2 && os.Args[1] == "--tray")
+		runGUI(tray, updated)
 		return
 	}
 	var err error
@@ -49,6 +56,21 @@ func main() {
 		}
 		os.Exit(1)
 	}
+}
+
+// guiArgs : la GUI est lancée sans argument, ou avec seulement --tray et/ou --updated.
+func guiArgs(args []string) (gui, tray, updated bool) {
+	for _, a := range args {
+		switch a {
+		case "--tray":
+			tray = true
+		case "--updated":
+			updated = true
+		default:
+			return false, false, false
+		}
+	}
+	return true, tray, updated
 }
 
 func usage() {
