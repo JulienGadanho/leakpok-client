@@ -1,0 +1,103 @@
+# Build, signature et publication de l'agent LeakPok.
+#
+# Déclenché par un tag v<version>. Le job tourne dans l'environnement « release », qui exige une
+# approbation manuelle : un tag poussé par erreur (ou par un compte compromis) ne suffit pas à
+# publier un exe signé. L'identité OIDC côté Azure n'accepte que cet environnement.
+#
+# Les actions sont épinglées sur un commit, pas sur un tag : un tag se déplace, et une action
+# modifiée pourrait faire signer n'importe quel binaire.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # création de la release
+  id-token: write   # OIDC vers Azure
+
+jobs:
+  release:
+    runs-on: windows-2022
+    environment: release
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      # Le nom du tag n'est jamais interpolé dans un script : il passe par l'environnement et
+      # doit être un numéro x.y.z strict.
+      - name: Version du tag
+        id: ver
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag invalide : $GITHUB_REF_NAME"; exit 1; }
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+
+      # Le numéro est porté par trois endroits ; un tag qui ne correspond pas fait échouer le job.
+      - name: Cohérence des numéros de version
+        shell: bash
+        env:
+          V: ${{ steps.ver.outputs.v }}
+        run: |
+          grep -q "\"FileVersion\": *\"$V\"" versioninfo.json || { echo "versioninfo.json != $V"; exit 1; }
+          grep -q "\"ProductVersion\": *\"$V\"" versioninfo.json || { echo "versioninfo.json != $V"; exit 1; }
+          grep -q "^const version = \"$V\"" main.go || { echo "main.go != $V"; exit 1; }
+
+      - name: Ressources Windows (métadonnées + icône)
+        run: |
+          go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0
+          goversioninfo -o resource_windows_amd64.syso versioninfo.json
+
+      - name: Tests
+        run: go test ./...
+
+      - name: Build
+        env:
+          CGO_ENABLED: "1"
+        run: go build -ldflags "-H=windowsgui -s -w" -o leakpok-agent.exe .
+
+      - name: Azure login (OIDC)
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Sans horodatage, les binaires deviendraient invalides à l'expiration du certificat.
+      - name: Signature (Azure Artifact Signing)
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: https://neu.codesigning.azure.net/
+          signing-account-name: SecureMyData
+          certificate-profile-name: leakpok-public-trust
+          files: ${{ github.workspace }}\leakpok-agent.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Vérification de la signature + SHA-256
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature .\leakpok-agent.exe
+          "Statut    : $($sig.Status)"
+          "Signataire: $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw "signature invalide : $($sig.Status)" }
+          if ($sig.SignerCertificate.Subject -notmatch '(^|, )O=SecureMyData(,|$)') { throw "signataire inattendu" }
+          $h = (Get-FileHash .\leakpok-agent.exe -Algorithm SHA256).Hash
+          "SHA-256   : $h"
+          $h | Out-File -FilePath leakpok-agent.exe.sha256 -Encoding ascii -NoNewline
+
+      - name: Publication de la release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.ver.outputs.v }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" leakpok-agent.exe leakpok-agent.exe.sha256 \
+            --title "LeakPok Agent $V" \
+            --notes "SHA-256 : \`$(cat leakpok-agent.exe.sha256)\`"

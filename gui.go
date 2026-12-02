@@ -1,0 +1,631 @@
+package main
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+	"github.com/ncruces/zenity"
+)
+
+// Wordmark officiel (blanc sur transparent — servi par le site). Embarqué dans le binaire :
+// un client ne dépend jamais du réseau pour son propre habillage.
+//
+//go:embed wordmark.png
+var wordmarkPNG []byte
+
+// Icône de fenêtre, de barre des tâches et du tray : le logo blanc posé sur un carré arrondi
+// bleu nuit. Le logo seul (logo.png, blanc sur transparent) disparaissait sur le thème clair de
+// Windows.
+//
+//go:embed tray.png
+var iconPNG []byte
+
+// Rooms proposées à l'ajout manuel d'un dossier. SelectEntry : la liste est éditable, une room
+// inconnue du serveur ne casse rien (le champ room du manifeste est quasi cosmétique).
+var knownRooms = []string{"winamax", "pokerstars", "betclic", "ipoker", "partygaming"}
+
+// runGUI : fenêtre compacte — bandeau wordmark, trois onglets (Envoi / Dossiers / Réglages).
+//
+// Parcours « token d'abord » : tant qu'aucun token n'est configuré, le bouton d'envoi est
+// désactivé avec un raccourci vers la saisie, et le premier lancement ouvre directement le
+// dialogue token. startHidden (lancement --tray, autostart Windows) : l'app démarre dans la
+// zone de notification sans ouvrir la fenêtre. Fermer la fenêtre = la cacher ; on ne quitte
+// que par le menu du tray. Tout le travail passe par runSend (engine.go) dans une goroutine ;
+// les mises à jour d'UI repassent par fyne.Do (thread principal).
+func runGUI(startHidden bool) {
+	a := app.New()
+	a.Settings().SetTheme(brandTheme{base: theme.DefaultTheme()})
+	a.SetIcon(fyne.NewStaticResource("tray.png", iconPNG))
+	w := a.NewWindow("LeakPok — Hand Import")
+
+	cfg, err := loadConfig()
+	if err != nil {
+		// Config corrompue : on repart d'une config vide plutôt que de refuser de s'ouvrir.
+		cfg = &Config{BaseURL: defaultBaseURL}
+	}
+
+	// Rebranding leakpok.com : reprendre l'éventuelle entrée Run de l'ancien nom.
+	migrateAutostart()
+	// Défaut produit : l'autostart est activé d'office au premier lancement. Le flag garantit
+	// qu'on ne l'impose qu'UNE fois — décocher la case reste respecté ensuite.
+	if autostartSupported() && !cfg.AutostartConfigured {
+		if err := setAutostart(true); err == nil {
+			cfg.AutostartConfigured = true
+			saveConfig(cfg)
+		}
+	}
+
+	// ── Bandeau : wordmark sur un dégradé discret, du bleu nuit vers le fond ────────────────
+	logo := canvas.NewImageFromResource(fyne.NewStaticResource("wordmark.png", wordmarkPNG))
+	logo.FillMode = canvas.ImageFillContain
+	logo.SetMinSize(fyne.NewSize(190, 48))
+	headerBg := canvas.NewLinearGradient(colHeaderTop, colBackground, 0)
+	header := container.NewStack(headerBg, container.NewPadded(container.NewCenter(logo)))
+
+	var tabs *container.AppTabs // référencé par les raccourcis inter-onglets, affecté plus bas
+
+	// ── Onglet Envoi ────────────────────────────────────────────────────────────────────────
+	lastSend := widget.NewLabel(lastSendText(cfg))
+	lastSend.Alignment = fyne.TextAlignCenter
+	lastSend.Importance = widget.LowImportance
+
+	foldersSummary := widget.NewLabel("")
+	foldersSummary.Alignment = fyne.TextAlignCenter
+	foldersSummary.Importance = widget.LowImportance
+
+	status := widget.NewLabelWithStyle("Ready.", fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
+	status.Wrapping = fyne.TextWrapWord
+
+	// Deux barres : indéterminée pendant scan/manifeste (durée inconnue), réelle par chunks.
+	busy := widget.NewProgressBarInfinite()
+	busy.Hide()
+	progress := widget.NewProgressBar()
+	progress.Hide()
+
+	detail := widget.NewLabel("")
+	detail.Wrapping = fyne.TextWrapWord
+
+	var tokenDialog func()
+
+	// Rappel token : visible sous le bouton d'envoi tant que rien n'est configuré.
+	tokenSetupBtn := widget.NewButtonWithIcon("Set up upload token…", theme.WarningIcon(),
+		func() { tokenDialog() })
+
+	// Annulation : sans elle, un envoi long ne peut être arrêté que par la mort du process —
+	// et fermer la fenêtre la masque dans le tray, ce qui donne l'illusion d'une app disparue.
+	var sendCancel context.CancelFunc
+	cancelBtn := widget.NewButtonWithIcon("Cancel", theme.CancelIcon(), func() {
+		if sendCancel != nil {
+			sendCancel()
+		}
+	})
+	cancelBtn.Hide()
+
+	var sendBtn *widget.Button
+	folderCount := 0
+	updateSendState := func() {
+		if folderCount == 0 {
+			// Aucun dossier de HH : rien à envoyer — le bouton disparaît au lieu d'être grisé.
+			sendBtn.Hide()
+			tokenSetupBtn.Hide()
+			status.SetText("Add a hand history folder (Folders tab) to get started.")
+			return
+		}
+		sendBtn.Show()
+		if validToken(cfg.Token) {
+			sendBtn.Enable()
+			tokenSetupBtn.Hide()
+		} else {
+			sendBtn.Disable()
+			tokenSetupBtn.Show()
+			status.SetText("Set up your upload token to get started.")
+		}
+	}
+
+	// sending : garde-fou contre deux envois simultanés (clic + déclenchement auto, ou deux
+	// déclenchements auto rapprochés). Lecture/écriture atomique, plus simple qu'un mutex.
+	var sending atomic.Bool
+
+	doSend := func() {
+		if !validToken(cfg.Token) {
+			tokenDialog()
+			return
+		}
+		if !sending.CompareAndSwap(false, true) {
+			return // un envoi tourne déjà
+		}
+		sendBtn.Disable()
+		busy.Show()
+		cancelBtn.Show()
+		detail.SetText("")
+
+		ctx, cancel := context.WithCancel(context.Background())
+		sendCancel = cancel
+
+		go func() {
+			defer cancel()
+			defer sending.Store(false)
+			// Les phases longues (hachage, compression) émettent beaucoup d'événements :
+			// on n'en pousse un vers l'UI qu'au plus toutes les 100 ms, sinon la file de
+			// fyne.Do sature et l'interface devient effectivement inutilisable.
+			var lastTick time.Time
+			throttled := func(f func()) {
+				if time.Since(lastTick) < 100*time.Millisecond {
+					return
+				}
+				lastTick = time.Now()
+				fyne.Do(f)
+			}
+
+			res, err := runSend(ctx, cfg, Progress{
+				Stage: func(msg string) {
+					fyne.Do(func() { status.SetText(msg) })
+				},
+				Scan: func(files int, bytes int64) {
+					throttled(func() {
+						status.SetText(fmt.Sprintf("Scanning: %d files (%d MB)…", files, bytes/(1024*1024)))
+					})
+				},
+				Zip: func(done, total int) {
+					throttled(func() {
+						busy.Hide()
+						progress.Show()
+						progress.SetValue(float64(done) / float64(total))
+						status.SetText(fmt.Sprintf("Compressing: %d/%d files…", done, total))
+					})
+				},
+				Chunk: func(i, n int) {
+					fyne.Do(func() {
+						busy.Hide()
+						progress.Show()
+						status.SetText(fmt.Sprintf("Uploading chunk %d/%d…", i, n))
+						progress.SetValue(float64(i-1) / float64(n))
+					})
+				},
+				ChunkDone: func(i, n, received int, chunkErr error) {
+					fyne.Do(func() {
+						progress.SetValue(float64(i) / float64(n))
+						if chunkErr != nil {
+							detail.SetText(detail.Text + fmt.Sprintf("Chunk %d rejected: %v\n", i, chunkErr))
+						}
+					})
+				},
+			})
+
+			fyne.Do(func() {
+				busy.Hide()
+				progress.Hide()
+				cancelBtn.Hide()
+				if errors.Is(err, context.Canceled) {
+					status.SetText("Upload cancelled. Files already received are kept.")
+					updateSendState()
+					return
+				}
+				if err != nil {
+					status.SetText("Upload interrupted.")
+					if errors.Is(err, ErrUnauthorized) {
+						// Token révoqué : on le purge et on repropose la saisie.
+						cfg.Token = ""
+						saveConfig(cfg)
+						updateSendState()
+						dialog.ShowError(errors.New(
+							"The server rejected this token.\nGenerate a new one in your web profile and set it up here."), w)
+						return
+					}
+					updateSendState()
+					dialog.ShowError(err, w)
+					return
+				}
+				saveConfig(cfg)
+				updateSendState()
+				lastSend.SetText(lastSendText(cfg))
+				status.SetText(doneText(res))
+				detail.SetText(summaryText(res) + detail.Text)
+			})
+		}()
+	}
+	sendBtn = widget.NewButtonWithIcon("Send new hands", theme.UploadIcon(), doSend)
+	sendBtn.Importance = widget.HighImportance
+
+	// VScroll : le bilan de fin (pseudos inconnus, chunks rejetés) peut être long — sans
+	// défilement il repoussait le bouton hors de la fenêtre, qui paraissait alors cassée.
+	sendTab := container.NewPadded(container.NewVScroll(container.NewVBox(
+		lastSend,
+		foldersSummary,
+		widget.NewSeparator(),
+		status,
+		sendBtn,
+		cancelBtn,
+		tokenSetupBtn,
+		busy,
+		progress,
+		detail,
+	)))
+
+	// ── Onglet Dossiers ─────────────────────────────────────────────────────────────────────
+	foldersIntro := widget.NewLabel("Folders detected automatically (« auto » badge) are " +
+		"scanned on every upload. Add your other rooms here — iPoker and PartyGaming " +
+		"cannot be detected automatically.")
+	foldersIntro.Wrapping = fyne.TextWrapWord
+	foldersIntro.Importance = widget.LowImportance
+
+	// folderRow : deux lignes — badge de room + compte en gras (l'info décisive), puis le
+	// chemin COMPLET qui se replie sur plusieurs lignes au lieu d'être tronqué : un chemin coupé
+	// cacherait précisément la fin, là où se lit le pseudo.
+	folderRow := func(f Folder, trailing fyne.CanvasObject) fyne.CanvasObject {
+		name := f.Pseudo
+		if name == "" {
+			name = filepath.Base(f.Path)
+		}
+		// Room vide = dossier manuel sans repli : chaque fichier sera identifié à son format.
+		var head fyne.CanvasObject
+		if f.Room == "" {
+			auto := widget.NewLabel("auto")
+			auto.Importance = widget.LowImportance
+			head = auto
+		} else {
+			head = roomBadge(f.Room)
+		}
+		title := container.NewHBox(head,
+			widget.NewLabelWithStyle(name, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+		path := widget.NewLabel(f.Path)
+		path.Wrapping = fyne.TextWrapBreak
+		path.Importance = widget.LowImportance
+		return container.NewBorder(nil, nil, nil, trailing, container.NewVBox(title, path))
+	}
+
+	foldersArea := container.NewVBox()
+	var refreshFolders func()
+	refreshFolders = func() {
+		foldersArea.RemoveAll()
+		allAuto := detectFolders()
+		var auto, excludedAuto []Folder
+		for _, f := range allAuto {
+			if cfg.isExcluded(f.Path) {
+				excludedAuto = append(excludedAuto, f)
+			} else {
+				auto = append(auto, f)
+			}
+		}
+		for _, f := range auto {
+			path := f.Path
+			badge := widget.NewLabel("auto")
+			badge.Importance = widget.LowImportance
+			// Retirer un dossier auto = l'inscrire en exclusion persistée. Sans ça il
+			// reviendrait au scan suivant, l'autodetect le retrouvant à chaque lancement.
+			foldersArea.Add(folderRow(f, container.NewHBox(badge,
+				widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
+					cfg.Excluded = append(cfg.Excluded, path)
+					if err := saveConfig(cfg); err != nil {
+						dialog.ShowError(err, w)
+					}
+					refreshFolders()
+				}))))
+		}
+		for i, f := range cfg.Folders {
+			idx := i
+			foldersArea.Add(folderRow(f,
+				widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
+					cfg.Folders = append(cfg.Folders[:idx], cfg.Folders[idx+1:]...)
+					if err := saveConfig(cfg); err != nil {
+						dialog.ShowError(err, w)
+					}
+					refreshFolders()
+				}),
+			))
+		}
+		// Dossiers auto exclus : listés discrètement, réactivables — sinon aucune voie de retour.
+		for _, f := range excludedAuto {
+			path := f.Path
+			ignoredLbl := widget.NewLabel(f.Pseudo + "  (ignored)")
+			ignoredLbl.Importance = widget.LowImportance
+			lbl := container.NewHBox(roomBadge(f.Room), ignoredLbl)
+			restore := widget.NewButtonWithIcon("Re-enable", theme.ViewRefreshIcon(), func() {
+				var keep []string
+				for _, e := range cfg.Excluded {
+					if !strings.EqualFold(e, path) {
+						keep = append(keep, e)
+					}
+				}
+				cfg.Excluded = keep
+				if err := saveConfig(cfg); err != nil {
+					dialog.ShowError(err, w)
+				}
+				refreshFolders()
+			})
+			foldersArea.Add(container.NewBorder(nil, nil, nil, restore, lbl))
+		}
+		if len(auto) == 0 && len(cfg.Folders) == 0 {
+			hint := widget.NewLabel("No folder detected on this computer. Add the folder where your poker " +
+				"room saves its hand histories.")
+			hint.Wrapping = fyne.TextWrapWord
+			foldersArea.Add(hint)
+		}
+		foldersArea.Refresh()
+
+		// Résumé affiché sur l'onglet Envoi + visibilité du bouton d'envoi.
+		total := len(auto) + len(cfg.Folders)
+		switch {
+		case total == 0:
+			foldersSummary.SetText("No folder watched — see the Folders tab.")
+		case len(cfg.Folders) == 0:
+			foldersSummary.SetText(fmt.Sprintf("%d folder(s) watched, all auto-detected.", total))
+		default:
+			foldersSummary.SetText(fmt.Sprintf("%d folder(s) watched (%d auto, %d manual).",
+				total, len(auto), len(cfg.Folders)))
+		}
+		folderCount = total
+		updateSendState()
+	}
+
+	var askRoomAndAdd func(path string)
+	addFolderBtn := widget.NewButtonWithIcon("Add a folder…", theme.FolderNewIcon(), func() {
+		// Boîte de dialogue NATIVE Windows, plutôt que le navigateur de fichiers de Fyne. zenity bloque → goroutine, puis retour au thread UI pour le formulaire room.
+		go func() {
+			path, err := zenity.SelectFile(zenity.Directory(),
+				zenity.Title("Hand history folder"))
+			if err != nil {
+				return // annulé (ErrCanceled) ou dialogue indisponible : ne rien faire
+			}
+			fyne.Do(func() { askRoomAndAdd(path) })
+		}()
+	})
+	askRoomAndAdd = func(path string) {
+		{
+			// La room est déduite du contenu de chaque fichier au scan : un dossier peut en
+			// mélanger plusieurs. Ce champ n'est donc qu'un repli facultatif, pour les fichiers
+			// dont aucune signature connue ne matcherait.
+			roomSel := widget.NewSelectEntry(append([]string{""}, knownRooms...))
+			roomSel.PlaceHolder = "auto-detect"
+			pathLbl := widget.NewLabel(path)
+			pathLbl.Wrapping = fyne.TextWrapBreak
+			hint := widget.NewLabel("Each file’s room is recognised from its format.\n" +
+				"Only fill this in to force a fallback.")
+			hint.Wrapping = fyne.TextWrapWord
+			hint.Importance = widget.LowImportance
+			items := []*widget.FormItem{
+				widget.NewFormItem("Folder", pathLbl),
+				widget.NewFormItem("Room", roomSel),
+				widget.NewFormItem("", hint),
+			}
+			dialog.ShowForm("New hand history folder", "Add", "Cancel", items, func(ok bool) {
+				if !ok {
+					return
+				}
+				room := strings.TrimSpace(strings.ToLower(roomSel.Text))
+				// Doublon (même chemin, insensible à la casse) : on ignore silencieusement.
+				for _, f := range cfg.Folders {
+					if strings.EqualFold(f.Path, path) {
+						return
+					}
+				}
+				cfg.Folders = append(cfg.Folders, Folder{Room: room, Path: path})
+				if err := saveConfig(cfg); err != nil {
+					dialog.ShowError(err, w)
+					return
+				}
+				refreshFolders()
+			}, w)
+		}
+	}
+
+	foldersTab := container.NewPadded(container.NewVScroll(container.NewVBox(
+		foldersIntro,
+		widget.NewSeparator(),
+		foldersArea,
+		addFolderBtn,
+	)))
+
+	// ── Onglet Réglages : token + autostart ─────────────────────────────────────────────────
+	tokenState := widget.NewLabel("")
+	refreshTokenState := func() {
+		if validToken(cfg.Token) {
+			tokenState.SetText(maskToken(cfg.Token))
+		} else {
+			tokenState.SetText("none — required before the first upload")
+		}
+	}
+	refreshTokenState()
+
+	tokenDialog = func() {
+		entry := widget.NewPasswordEntry()
+		entry.SetPlaceHolder("lfu_…")
+		items := []*widget.FormItem{
+			widget.NewFormItem("Token", entry),
+			widget.NewFormItem("", widget.NewLabel("Generated in your web profile (Import section).")),
+		}
+		dialog.ShowForm("Upload token", "Save", "Cancel", items, func(ok bool) {
+			if !ok {
+				return
+			}
+			t := strings.TrimSpace(entry.Text)
+			if !validToken(t) {
+				dialog.ShowError(errors.New("unexpected format: an upload token starts with lfu_"), w)
+				return
+			}
+			// Le format ne prouve rien : on fait authentifier le token par le serveur AVANT de
+			// l'enregistrer. Sans ça, un token mal collé n'échouerait qu'au premier envoi,
+			// après un scan complet — des minutes perdues pour une faute de copier-coller.
+			status.SetText("Checking token…")
+			go func() {
+				err := NewClient(cfg.BaseURL, t).CheckToken()
+				fyne.Do(func() {
+					switch {
+					case errors.Is(err, ErrUnauthorized):
+						status.SetText("Token rejected.")
+						dialog.ShowError(errors.New(
+							"The server rejected this token.\nCheck that you copied it in full from your profile, and that it has not been revoked."), w)
+						return
+					case err != nil:
+						// Serveur injoignable : on ne peut ni valider ni invalider. On enregistre
+						// quand même (l'utilisateur est peut-être hors ligne) en le disant.
+						cfg.Token = t
+						if errSave := saveConfig(cfg); errSave != nil {
+							dialog.ShowError(errSave, w)
+							return
+						}
+						refreshTokenState()
+						updateSendState()
+						status.SetText("Token saved (unverified: server unreachable).")
+						return
+					}
+					cfg.Token = t
+					if errSave := saveConfig(cfg); errSave != nil {
+						dialog.ShowError(errSave, w)
+						return
+					}
+					refreshTokenState()
+					updateSendState()
+					status.SetText("Token verified. Ready to send.")
+					if tabs != nil {
+						tabs.SelectIndex(0) // retour à l'essentiel une fois configuré
+					}
+				})
+			}()
+		}, w)
+	}
+
+	tokenCard := widget.NewCard("Upload token", "",
+		container.NewBorder(nil, nil, nil,
+			widget.NewButtonWithIcon("", theme.SettingsIcon(), func() { tokenDialog() }),
+			tokenState,
+		))
+
+	// Autostart : case décochée par défaut, ne touche au registre que sur action de l'utilisateur.
+	autostartCheck := widget.NewCheck("Start with Windows (in the notification area)", func(on bool) {
+		if err := setAutostart(on); err != nil {
+			dialog.ShowError(err, w)
+		}
+	})
+	autostartCheck.SetChecked(isAutostartEnabled())
+	if !autostartSupported() {
+		autostartCheck.Disable()
+	}
+
+	footer := widget.NewLabel("LeakPok Agent v" + version)
+	footer.Alignment = fyne.TextAlignCenter
+	footer.Importance = widget.LowImportance
+
+	settingsTab := container.NewPadded(container.NewVScroll(container.NewVBox(
+		tokenCard,
+		widget.NewCard("Application", "", autostartCheck),
+		footer,
+	)))
+
+	tabs = container.NewAppTabs(
+		container.NewTabItemWithIcon("Upload", theme.UploadIcon(), sendTab),
+		container.NewTabItemWithIcon("Folders", theme.FolderIcon(), foldersTab),
+		container.NewTabItemWithIcon("Settings", theme.SettingsIcon(), settingsTab),
+	)
+
+	refreshFolders()
+	updateSendState()
+
+	// ── Tray : l'app vit dans la zone de notification ; fermer la fenêtre ne quitte pas ─────
+	if desk, ok := a.(desktop.App); ok {
+		trayMenu := fyne.NewMenu("LeakPok",
+			fyne.NewMenuItem("Open", func() { w.Show() }),
+			fyne.NewMenuItem("Send now", func() {
+				w.Show()
+				doSend()
+			}),
+		) // Fyne ajoute lui-même l'entrée « Quitter »
+		desk.SetSystemTrayMenu(trayMenu)
+		desk.SetSystemTrayIcon(fyne.NewStaticResource("tray.png", iconPNG))
+
+		firstHide := true
+		w.SetCloseIntercept(func() {
+			w.Hide()
+			if firstHide {
+				firstHide = false
+				a.SendNotification(fyne.NewNotification("LeakPok",
+					"LeakPok keeps running in the background — see the notification area."))
+			}
+		})
+	}
+
+	// ── Envoi automatique : toutes les 10 min s'il y a de nouvelles mains ───────────────────
+	stopWatch := make(chan struct{})
+	defer close(stopWatch)
+	go watchSessions(
+		func() []Folder { return mergeFolders(detectFolders(), cfg.Folders, cfg.Excluded) },
+		func() time.Time {
+			t, err := time.Parse(time.RFC3339, cfg.LastSend)
+			if err != nil {
+				return time.Time{} // jamais envoyé : toute activité comptera
+			}
+			return t
+		},
+		func(time.Time) {
+			// Pas de notification système : en pleine session, une toast toutes les 10 min
+			// gênerait le jeu. Le statut de la fenêtre suffit.
+			if !validToken(cfg.Token) {
+				return
+			}
+			fyne.Do(doSend)
+		},
+		stopWatch,
+	)
+
+	w.SetContent(container.NewBorder(header, nil, nil, nil, tabs))
+	w.Resize(fyne.NewSize(580, 540))
+	if !startHidden {
+		w.Show()
+		// Premier lancement sans token : la saisie s'ouvre d'elle-même — le token se configure
+		// avant toute chose.
+		if !validToken(cfg.Token) {
+			tokenDialog()
+		}
+	}
+	a.Run()
+}
+
+func lastSendText(cfg *Config) string {
+	if cfg.LastSend == "" {
+		return "No upload from this computer yet."
+	}
+	if t, err := time.Parse(time.RFC3339, cfg.LastSend); err == nil {
+		return "Last upload: " + t.Format("2006-01-02 15:04")
+	}
+	return "Last upload: " + cfg.LastSend
+}
+
+func doneText(res *SendResult) string {
+	switch {
+	case res.Scanned == 0:
+		return "No hand history file found."
+	case res.Missing == 0:
+		return "Nothing new — everything is already on the server."
+	default:
+		return fmt.Sprintf("Upload complete: %d files received.", res.Received)
+	}
+}
+
+func summaryText(res *SendResult) string {
+	s := fmt.Sprintf("%d files scanned, %d new, %d received.\n",
+		res.Scanned, res.Missing, res.Received)
+	if res.RejectedChunks > 0 {
+		s += fmt.Sprintf("⚠ %d chunk(s) permanently rejected.\n", res.RejectedChunks)
+	}
+	if n := len(res.UnknownPseudos); n > 0 {
+		s += fmt.Sprintf("⚠ %d screen name(s) to confirm in your web profile:\n", n)
+		for _, p := range res.UnknownPseudos {
+			s += "  • " + p.Pseudo + " (" + p.Room + ")\n"
+		}
+	}
+	return s
+}

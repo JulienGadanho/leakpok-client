@@ -1,0 +1,33 @@
+//go:build windows
+
+package main
+
+import (
+	"golang.org/x/sys/windows"
+)
+
+// Une seule instance GUI à la fois : mutex nommé par-session Windows. Sans ça, l'autostart +
+// un double-clic sur l'exe donneraient deux apps dans le tray, deux watchers, deux notifications.
+// La CLI (sous-commandes) n'est volontairement PAS soumise au mutex — un `send` en terminal
+// pendant que la GUI tourne est inoffensif (dédup par manifeste côté serveur).
+const instanceMutexName = `Local\LeakPokImport`
+
+// acquireSingleInstance tente de prendre le mutex. ok=false → une instance tourne déjà :
+// on prévient l'utilisateur (l'app existante est peut-être juste cachée dans le tray) et
+// l'appelant doit quitter. Le mutex est libéré par l'OS à la mort du process — pas de release
+// explicite à gérer.
+func acquireSingleInstance() (ok bool) {
+	name, err := windows.UTF16PtrFromString(instanceMutexName)
+	if err != nil {
+		return true // improbable ; ne jamais bloquer le lancement pour ça
+	}
+	_, err = windows.CreateMutex(nil, false, name)
+	if err == windows.ERROR_ALREADY_EXISTS {
+		title, _ := windows.UTF16PtrFromString("LeakPok")
+		msg, _ := windows.UTF16PtrFromString(
+			"LeakPok is already running.\n\nLook in the notification area (next to the clock) — the spade icon opens the window.")
+		windows.MessageBox(0, msg, title, windows.MB_OK|windows.MB_ICONINFORMATION)
+		return false
+	}
+	return true
+}

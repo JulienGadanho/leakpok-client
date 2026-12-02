@@ -1,0 +1,112 @@
+# Construire et publier l'agent LeakPok
+
+**En un mot :** les versions distribuées sont construites et signées en CI, jamais sur un poste
+de développement. Chaque release GitHub contient l'exe signé et son SHA-256.
+
+---
+
+## 1. Développer en local
+
+```
+go vet ./...
+go test ./...
+```
+
+Fyne exige CGo : l'assemblage avec l'interface demande un gcc mingw-w64. Sur une machine qui en
+dispose :
+
+```
+CGO_ENABLED=1 go build -ldflags "-H=windowsgui -s -w" -o leakpok-agent.exe .
+```
+
+`-H=windowsgui` supprime la console noire qui s'ouvrirait derrière la fenêtre.
+
+Smart App Control (Windows 11) peut bloquer `gcc.exe`, non signé. Sur un tel poste, seul le Go
+pur (`CGO_ENABLED=0`) reste utilisable en local ; le build complet passe par la CI.
+
+---
+
+## 2. Métadonnées de l'exe
+
+Les métadonnées vivent dans `versioninfo.json` et sont compilées en ressource Windows par
+`goversioninfo` :
+
+```
+go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest
+goversioninfo -o resource_windows_amd64.syso versioninfo.json
+```
+
+Le `.syso` est généré, pas versionné. La CI le refabrique à chaque run.
+
+**Règle :** `CompanyName` vaut exactement `SecureMyData`, le sujet du certificat de signature.
+C'est ce qui permet à l'utilisateur qui inspecte les propriétés du fichier de faire le lien avec
+l'éditeur affiché par Windows.
+
+`versioninfo.json` porte aussi `IconPath: logo.ico`, l'icône de fichier dans l'Explorateur.
+
+---
+
+## 3. Publier une version
+
+1. Mettre le numéro dans `versioninfo.json` (quatre champs) et dans la constante `version` de
+   `main.go`, dans le même commit.
+2. Pousser un tag `v<version>` (ex. `v1.0.2`). Le workflow refuse un tag qui ne correspond pas à
+   `versioninfo.json`.
+3. Le workflow `.github/workflows/release.yml` enchaîne : ressources Windows, build CGo, tests,
+   connexion Azure en OIDC, signature, vérification Authenticode, publication de la release.
+   Il tourne dans l'environnement GitHub `release`, qui exige une approbation manuelle.
+
+L'étape de vérification **fait échouer le job** si le statut Authenticode n'est pas `Valid` : une
+release publiée vaut donc preuve de signature valide.
+
+---
+
+## 4. Signature
+
+| | |
+|---|---|
+| Service | Azure Artifact Signing |
+| Sujet | `CN=SecureMyData, O=SecureMyData, L=ROCHE, S=Isère, C=FR` |
+| Horodatage | `http://timestamp.acs.microsoft.com` |
+
+L'authentification de la CI auprès d'Azure est en **OIDC** : aucune clé privée n'existe dans ce
+dépôt ni dans ses secrets. La clé de signature ne quitte jamais Azure.
+
+Pour vérifier un exe téléchargé (PowerShell) :
+
+```
+Get-AuthenticodeSignature .\leakpok-agent.exe
+Get-FileHash .\leakpok-agent.exe -Algorithm SHA256
+```
+
+Le statut doit être `Valid`, le signataire `SecureMyData`, et l'empreinte celle de la release.
+
+---
+
+## 5. Ce que la signature ne règle pas
+
+Smart App Control et SmartScreen exigent une signature valide **et** une réputation établie ; un
+binaire signé mais récent peut afficher un avertissement. La réputation s'accumule par empreinte
+de fichier et par certificat, sur des semaines.
+
+D'où trois règles :
+
+- **Grouper les correctifs** : chaque nouvelle empreinte repart de zéro.
+- **Ne jamais changer de certificat** : la réputation lui est attachée.
+- **Soumettre chaque release au WDSI** (Windows Defender Security Intelligence).
+
+## 6. Ce que nous ne ferons jamais
+
+- Demander de désactiver Smart App Control (désactivation irréversible).
+- Fournir un script qui retire la marque de téléchargement d'un fichier.
+- Distribuer un exe auto-signé, ou faire installer un certificat racine maison.
+
+---
+
+## 7. Checklist de release
+
+- [ ] `versioninfo.json` et `main.go` portent le bon numéro, commités
+- [ ] Tag `v<version>` poussé, déploiement approuvé dans l'environnement `release`
+- [ ] Toutes les étapes vertes, release publiée avec l'exe et son `.sha256`
+- [ ] `Statut : Valid` et signataire `O=SecureMyData` dans le log
+- [ ] Release soumise au WDSI
