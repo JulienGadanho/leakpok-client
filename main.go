@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const version = "1.0.4"
+const version = "1.0.5"
 
 func main() {
 	// Sans argument (double-clic) : la fenêtre. --tray (autostart Windows) : GUI cachée dans la
@@ -52,7 +52,7 @@ func main() {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		if errors.Is(err, ErrUnauthorized) {
-			fmt.Fprintln(os.Stderr, "→ Get a new token on leakpok.com → Get started (setup checklist), then run: leakpok-import token <lfu_…>")
+			fmt.Fprintln(os.Stderr, "Generate a new token on leakpok.com/profile (Desktop import), then run: leakpok-import token <lfu_…>")
 		}
 		os.Exit(1)
 	}
@@ -79,7 +79,7 @@ func usage() {
 Usage:
   leakpok-import send           scan and upload new hands
   leakpok-import detect         list detected hand history folders (uploads nothing)
-  leakpok-import token <lfu_…>  save the upload token (leakpok.com → Get started)
+  leakpok-import token <lfu_…>  save the upload token (from leakpok.com/profile)
   leakpok-import version`)
 }
 

@@ -248,7 +248,7 @@ func runGUI(startHidden, justUpdated bool) {
 						updateSendState()
 						d := dialog.NewError(errors.New(
 							"The server no longer accepts this upload token (it was revoked or replaced).\n"+
-								"Get a new one on leakpok.com (Get started page), then paste it here."), w)
+								"Generate a new one on leakpok.com/profile (section « Desktop import »), then paste it here."), w)
 						d.SetOnClosed(func() { tokenDialog() })
 						d.Show()
 						return
@@ -478,17 +478,17 @@ func runGUI(startHidden, justUpdated bool) {
 	)))
 
 	// ── Onglet Réglages : token + autostart ─────────────────────────────────────────────────
-	// Page du site où l'on récupère le token (étape 3 de « Get started », ancre #token).
-	tokenPage, _ := url.Parse(cfg.BaseURL + "/welcome#token")
+	// Page du site où l'on génère le token : /profile, section « Desktop import ».
+	tokenPage, _ := url.Parse(cfg.BaseURL + "/profile")
 	tokenLink := func() *widget.Hyperlink {
-		return widget.NewHyperlink("Open my token page on leakpok.com", tokenPage)
+		return widget.NewHyperlink("Open leakpok.com/profile", tokenPage)
 	}
 	// Texte d'aide, identique dans la fenêtre de saisie et dans l'onglet Réglages (retour bêta :
-	// « pas clair l'histoire de token »). Même vocabulaire que le site (/download, /welcome).
+	// « pas clair l'histoire de token »). Même vocabulaire que le site (/profile, « Desktop import »).
 	tokenWhat := "Your upload token is a key that links this app to your LeakPok account."
 	// Pas de flèche → : la police de Fyne ne l'affiche pas proprement (glyphe de remplacement).
-	tokenWhere := "Where to find it: on leakpok.com, open the account menu (top right), then Get started. " +
-		"At the step « Install the import app & link it », click Copy."
+	tokenWhere := "Where to find it: on leakpok.com/profile, section « Desktop import », click « Generate token » " +
+		"and copy it right away (it is shown only once). The token uploads into the format selected on the site."
 	wrapped := func(text string, low bool) *widget.Label {
 		l := widget.NewLabel(text)
 		l.Wrapping = fyne.TextWrapWord
@@ -534,9 +534,9 @@ func runGUI(startHidden, justUpdated bool) {
 				case errors.Is(err, ErrUnauthorized):
 					status.SetText("Token rejected.")
 					d := dialog.NewError(errors.New(
-						"This token was not accepted by LeakPok.\n\n"+
-							"Copy it again from leakpok.com (Get started page, button « Copy ») and paste the whole "+
-							"token — it starts with lfu_. If you generated a new token since, only the newest one works."), w)
+						"This token was not accepted by LeakPok (mis-copied or revoked).\n\n"+
+							"On leakpok.com/profile, section « Desktop import », generate a new token and paste the "+
+							"whole token. It starts with lfu_."), w)
 					d.SetOnClosed(func() { tokenDialog() })
 					d.Show()
 				case errors.Is(err, ErrSubscriptionInactive):
@@ -597,7 +597,7 @@ func runGUI(startHidden, justUpdated bool) {
 			if !validToken(t) {
 				d := dialog.NewError(errors.New(
 					"This doesn't look like an upload token: it should start with lfu_.\n"+
-						"Use the « Copy » button next to your token on leakpok.com (Get started page)."), w)
+						"Paste the whole token generated on leakpok.com/profile (section « Desktop import »)."), w)
 				d.SetOnClosed(func() { tokenDialog() })
 				d.Show()
 				return
@@ -818,7 +818,7 @@ func summaryText(res *SendResult) string {
 		s += fmt.Sprintf("Warning: %d chunk(s) permanently rejected.\n", res.RejectedChunks)
 	}
 	if n := len(res.UnknownPseudos); n > 0 {
-		s += fmt.Sprintf("Warning: %d screen name(s) to confirm on leakpok.com (Get started page):\n", n)
+		s += fmt.Sprintf("Warning: %d screen name(s) to confirm on leakpok.com/profile (« Your poker aliases »):\n", n)
 		for _, p := range res.UnknownPseudos {
 			s += "  • " + p.Pseudo + " (" + p.Room + ")\n"
 		}
