@@ -92,6 +92,14 @@ jobs:
           "SHA-256   : $h"
           $h | Out-File -FilePath leakpok-agent.exe.sha256 -Encoding ascii -NoNewline
 
+      # Les contrôles de l'auto-update (update.go) sont rejoués sur l'exe signé : une release que les
+      # agents installés refuseraient n'est pas publiée.
+      - name: Acceptée par l'auto-update
+        env:
+          LEAKPOK_SIGNED_EXE: ${{ github.workspace }}\leakpok-agent.exe
+          LEAKPOK_SIGNED_VERSION: ${{ steps.ver.outputs.v }}
+        run: go test -count=1 -run "TestSignedRelease" ./...
+
       - name: Publication de la release
         shell: bash
         env:

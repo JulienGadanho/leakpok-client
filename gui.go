@@ -45,13 +45,20 @@ var knownRooms = []string{"winamax", "pokerstars", "betclic", "ipoker", "partyga
 // désactivé avec un raccourci vers la saisie, et le premier lancement ouvre directement le
 // dialogue token. startHidden (lancement --tray, autostart Windows) : l'app démarre dans la
 // zone de notification sans ouvrir la fenêtre. Fermer la fenêtre = la cacher ; on ne quitte
-// que par le menu du tray. Tout le travail passe par runSend (engine.go) dans une goroutine ;
+// que par le menu du tray. justUpdated (--updated) : lancé par une mise à jour automatique, on le
+// signale par une notification. Tout le travail passe par runSend (engine.go) dans une goroutine ;
 // les mises à jour d'UI repassent par fyne.Do (thread principal).
-func runGUI(startHidden bool) {
+func runGUI(startHidden, justUpdated bool) {
 	a := app.New()
 	a.Settings().SetTheme(brandTheme{base: theme.DefaultTheme()})
 	a.SetIcon(fyne.NewStaticResource("tray.png", iconPNG))
 	w := a.NewWindow("LeakPok — Hand Import")
+	// visible : la mise à jour relance la nouvelle version dans le même état (fenêtre ou tray).
+	var visible atomic.Bool
+	showWindow := func() {
+		w.Show()
+		visible.Store(true)
+	}
 
 	cfg, err := loadConfig()
 	if err != nil {
@@ -241,7 +248,7 @@ func runGUI(startHidden bool) {
 						updateSendState()
 						d := dialog.NewError(errors.New(
 							"The server no longer accepts this upload token (it was revoked or replaced).\n"+
-								"Get a new one on leakpok.com → Get started, then paste it here."), w)
+								"Get a new one on leakpok.com (Get started page), then paste it here."), w)
 						d.SetOnClosed(func() { tokenDialog() })
 						d.Show()
 						return
@@ -479,8 +486,9 @@ func runGUI(startHidden bool) {
 	// Texte d'aide, identique dans la fenêtre de saisie et dans l'onglet Réglages (retour bêta :
 	// « pas clair l'histoire de token »). Même vocabulaire que le site (/download, /welcome).
 	tokenWhat := "Your upload token is a key that links this app to your LeakPok account."
-	tokenWhere := "Where to find it: on leakpok.com, open the account menu (top right) → Get started → " +
-		"step « Install the import app & link it » → click Copy."
+	// Pas de flèche → : la police de Fyne ne l'affiche pas proprement (glyphe de remplacement).
+	tokenWhere := "Where to find it: on leakpok.com, open the account menu (top right), then Get started. " +
+		"At the step « Install the import app & link it », click Copy."
 	wrapped := func(text string, low bool) *widget.Label {
 		l := widget.NewLabel(text)
 		l.Wrapping = fyne.TextWrapWord
@@ -527,7 +535,7 @@ func runGUI(startHidden bool) {
 					status.SetText("Token rejected.")
 					d := dialog.NewError(errors.New(
 						"This token was not accepted by LeakPok.\n\n"+
-							"Copy it again from leakpok.com → Get started (button « Copy ») and paste the whole "+
+							"Copy it again from leakpok.com (Get started page, button « Copy ») and paste the whole "+
 							"token — it starts with lfu_. If you generated a new token since, only the newest one works."), w)
 					d.SetOnClosed(func() { tokenDialog() })
 					d.Show()
@@ -589,7 +597,7 @@ func runGUI(startHidden bool) {
 			if !validToken(t) {
 				d := dialog.NewError(errors.New(
 					"This doesn't look like an upload token: it should start with lfu_.\n"+
-						"Use the « Copy » button next to your token on leakpok.com → Get started."), w)
+						"Use the « Copy » button next to your token on leakpok.com (Get started page)."), w)
 				d.SetOnClosed(func() { tokenDialog() })
 				d.Show()
 				return
@@ -624,13 +632,45 @@ func runGUI(startHidden bool) {
 		autostartCheck.Disable()
 	}
 
+	// Mise à jour automatique (update.go) : vérification sur les releases GitHub, installation
+	// silencieuse d'un exe signé SecureMyData et plus récent. Décochée : on signale seulement.
+	updateStatus := widget.NewLabel("")
+	updateStatus.Wrapping = fyne.TextWrapWord
+	updateStatus.Importance = widget.LowImportance
+	updateLink := widget.NewHyperlink("Download it from GitHub", nil)
+	updateLink.Hide()
+	checkNow := make(chan struct{}, 1)
+	autoUpdateCheck := widget.NewCheck("Install updates automatically", func(on bool) {
+		if cfg.DisableAutoUpdate == !on {
+			return
+		}
+		cfg.DisableAutoUpdate = !on
+		saveConfig(cfg)
+	})
+	autoUpdateCheck.SetChecked(!cfg.DisableAutoUpdate)
+	checkUpdateBtn := widget.NewButtonWithIcon("Check for updates", theme.ViewRefreshIcon(), func() {
+		select {
+		case checkNow <- struct{}{}:
+		default:
+		}
+	})
+	if !updatesSupported() {
+		autoUpdateCheck.Disable()
+		checkUpdateBtn.Disable()
+	}
+	updateBox := container.NewVBox(
+		autoUpdateCheck,
+		container.NewBorder(nil, nil, nil, checkUpdateBtn, updateStatus),
+		updateLink,
+	)
+
 	footer := widget.NewLabel("LeakPok Agent v" + version)
 	footer.Alignment = fyne.TextAlignCenter
 	footer.Importance = widget.LowImportance
 
 	settingsTab := container.NewPadded(container.NewVScroll(container.NewVBox(
 		tokenCard,
-		widget.NewCard("Application", "", autostartCheck),
+		widget.NewCard("Application", "", container.NewVBox(autostartCheck, widget.NewSeparator(), updateBox)),
 		footer,
 	)))
 
@@ -646,9 +686,9 @@ func runGUI(startHidden bool) {
 	// ── Tray : l'app vit dans la zone de notification ; fermer la fenêtre ne quitte pas ─────
 	if desk, ok := a.(desktop.App); ok {
 		trayMenu := fyne.NewMenu("LeakPok",
-			fyne.NewMenuItem("Open", func() { w.Show() }),
+			fyne.NewMenuItem("Open", showWindow),
 			fyne.NewMenuItem("Send now", func() {
-				w.Show()
+				showWindow()
 				doSend()
 			}),
 		) // Fyne ajoute lui-même l'entrée « Quitter »
@@ -658,6 +698,7 @@ func runGUI(startHidden bool) {
 		firstHide := true
 		w.SetCloseIntercept(func() {
 			w.Hide()
+			visible.Store(false)
 			if firstHide {
 				firstHide = false
 				a.SendNotification(fyne.NewNotification("LeakPok",
@@ -690,10 +731,56 @@ func runGUI(startHidden bool) {
 		stopWatch,
 	)
 
+	updCtx, stopUpdater := context.WithCancel(context.Background())
+	defer stopUpdater()
+	if updatesSupported() {
+		go runUpdater(updCtx, updaterHooks{
+			Enabled: func() bool { return !cfg.DisableAutoUpdate },
+			Busy:    sending.Load,
+			Status: func(msg string) {
+				fyne.Do(func() { updateStatus.SetText(msg) })
+			},
+			Manual: func(info *updateInfo) {
+				u, err := url.Parse(info.PageURL)
+				if err != nil {
+					return
+				}
+				fyne.Do(func() {
+					updateLink.SetText("Download version " + info.Version.String() + " from GitHub")
+					updateLink.SetURL(u)
+					updateLink.Show()
+				})
+			},
+			Install: func(staged string, info *updateInfo) error {
+				// Sur le thread de l'interface : aucun envoi ne peut démarrer pendant le remplacement.
+				res := make(chan error, 1)
+				fyne.Do(func() {
+					if sending.Load() {
+						res <- errUpdateDeferred
+						return
+					}
+					if err := applyUpdate(staged, !visible.Load()); err != nil {
+						res <- err
+						return
+					}
+					res <- nil
+					a.Quit()
+				})
+				return <-res
+			},
+		}, checkNow)
+	}
+	if justUpdated {
+		a.Lifecycle().SetOnStarted(func() {
+			a.SendNotification(fyne.NewNotification("LeakPok",
+				"LeakPok Agent was updated to version "+version+"."))
+		})
+	}
+
 	w.SetContent(container.NewBorder(header, nil, nil, nil, tabs))
 	w.Resize(fyne.NewSize(580, 540))
 	if !startHidden {
-		w.Show()
+		showWindow()
 		// Premier lancement sans token : la saisie s'ouvre d'elle-même — le token se configure
 		// avant toute chose.
 		if !validToken(cfg.Token) {
@@ -728,10 +815,10 @@ func summaryText(res *SendResult) string {
 	s := fmt.Sprintf("%d files scanned, %d new, %d received.\n",
 		res.Scanned, res.Missing, res.Received)
 	if res.RejectedChunks > 0 {
-		s += fmt.Sprintf("⚠ %d chunk(s) permanently rejected.\n", res.RejectedChunks)
+		s += fmt.Sprintf("Warning: %d chunk(s) permanently rejected.\n", res.RejectedChunks)
 	}
 	if n := len(res.UnknownPseudos); n > 0 {
-		s += fmt.Sprintf("⚠ %d screen name(s) to confirm on leakpok.com → Get started:\n", n)
+		s += fmt.Sprintf("Warning: %d screen name(s) to confirm on leakpok.com (Get started page):\n", n)
 		for _, p := range res.UnknownPseudos {
 			s += "  • " + p.Pseudo + " (" + p.Room + ")\n"
 		}
