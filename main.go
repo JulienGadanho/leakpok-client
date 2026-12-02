@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const version = "1.0.5"
+const version = "1.0.6"
 
 func main() {
 	// Sans argument (double-clic) : la fenêtre. --tray (autostart Windows) : GUI cachée dans la
