@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -100,6 +101,7 @@ func runGUI(startHidden bool) {
 	detail.Wrapping = fyne.TextWrapWord
 
 	var tokenDialog func()
+	var refreshTokenState func()
 
 	// Rappel token : visible sous le bouton d'envoi tant que rien n'est configuré.
 	tokenSetupBtn := widget.NewButtonWithIcon("Set up upload token…", theme.WarningIcon(),
@@ -139,14 +141,20 @@ func runGUI(startHidden bool) {
 	// sending : garde-fou contre deux envois simultanés (clic + déclenchement auto, ou deux
 	// déclenchements auto rapprochés). Lecture/écriture atomique, plus simple qu'un mutex.
 	var sending atomic.Bool
+	// rerun : un envoi complet a été demandé (token validé, dossier ajouté) pendant qu'un autre
+	// tournait. Sans ça la demande était perdue, et l'utilisateur devait relancer à la main —
+	// c'est le « j'ai dû relancer plusieurs fois » des retours bêta.
+	var rerun atomic.Bool
 
-	doSend := func() {
+	var doSend func()
+	doSend = func() {
 		if !validToken(cfg.Token) {
 			tokenDialog()
 			return
 		}
 		if !sending.CompareAndSwap(false, true) {
-			return // un envoi tourne déjà
+			rerun.Store(true) // un envoi tourne déjà : on repassera juste après
+			return
 		}
 		sendBtn.Disable()
 		busy.Show()
@@ -158,7 +166,6 @@ func runGUI(startHidden bool) {
 
 		go func() {
 			defer cancel()
-			defer sending.Store(false)
 			// Les phases longues (hachage, compression) émettent beaucoup d'événements :
 			// on n'en pousse un vers l'UI qu'au plus toutes les 100 ms, sinon la file de
 			// fyne.Do sature et l'interface devient effectivement inutilisable.
@@ -207,6 +214,14 @@ func runGUI(startHidden bool) {
 			})
 
 			fyne.Do(func() {
+				// Libéré ICI (thread UI) et non dans un defer de la goroutine : fyne.Do est
+				// asynchrone, la relance ci-dessous trouverait sinon l'envoi encore « en cours ».
+				sending.Store(false)
+				defer func() {
+					if rerun.Swap(false) && validToken(cfg.Token) && !errors.Is(err, context.Canceled) {
+						doSend()
+					}
+				}()
 				busy.Hide()
 				progress.Hide()
 				cancelBtn.Hide()
@@ -220,10 +235,22 @@ func runGUI(startHidden bool) {
 					if errors.Is(err, ErrUnauthorized) {
 						// Token révoqué : on le purge et on repropose la saisie.
 						cfg.Token = ""
+						cfg.Account = ""
 						saveConfig(cfg)
+						refreshTokenState()
+						updateSendState()
+						d := dialog.NewError(errors.New(
+							"The server no longer accepts this upload token (it was revoked or replaced).\n"+
+								"Get a new one on leakpok.com → Get started, then paste it here."), w)
+						d.SetOnClosed(func() { tokenDialog() })
+						d.Show()
+						return
+					}
+					if errors.Is(err, ErrSubscriptionInactive) {
 						updateSendState()
 						dialog.ShowError(errors.New(
-							"The server rejected this token.\nGenerate a new one in your web profile and set it up here."), w)
+							"Your LeakPok subscription for this format is not active, so the server refuses new hands.\n"+
+								"Uploads resume on their own once it is reactivated."), w)
 						return
 					}
 					updateSendState()
@@ -288,6 +315,15 @@ func runGUI(startHidden bool) {
 		return container.NewBorder(nil, nil, nil, trailing, container.NewVBox(title, path))
 	}
 
+	// sendNow : envoi complet immédiat si l'app est prête (token + au moins un dossier). Appelé
+	// après la validation du token et après l'ajout d'un dossier ; si un envoi tourne déjà, il
+	// est relancé à la fin (rerun).
+	sendNow := func() {
+		if validToken(cfg.Token) && folderCount > 0 {
+			doSend()
+		}
+	}
+
 	foldersArea := container.NewVBox()
 	var refreshFolders func()
 	refreshFolders = func() {
@@ -346,6 +382,7 @@ func runGUI(startHidden bool) {
 					dialog.ShowError(err, w)
 				}
 				refreshFolders()
+				sendNow() // fichiers anciens : l'envoi périodique ne les verrait pas
 			})
 			foldersArea.Add(container.NewBorder(nil, nil, nil, restore, lbl))
 		}
@@ -419,6 +456,9 @@ func runGUI(startHidden bool) {
 					return
 				}
 				refreshFolders()
+				// Envoi complet tout de suite : les fichiers d'un dossier ajouté sont souvent
+				// anciens, l'envoi périodique (qui ne regarde que l'activité récente) les ignorait.
+				sendNow()
 			}, w)
 		}
 	}
@@ -431,78 +471,146 @@ func runGUI(startHidden bool) {
 	)))
 
 	// ── Onglet Réglages : token + autostart ─────────────────────────────────────────────────
+	// Page du site où l'on récupère le token (étape 3 de « Get started », ancre #token).
+	tokenPage, _ := url.Parse(cfg.BaseURL + "/welcome#token")
+	tokenLink := func() *widget.Hyperlink {
+		return widget.NewHyperlink("Open my token page on leakpok.com", tokenPage)
+	}
+	// Texte d'aide, identique dans la fenêtre de saisie et dans l'onglet Réglages (retour bêta :
+	// « pas clair l'histoire de token »). Même vocabulaire que le site (/download, /welcome).
+	tokenWhat := "Your upload token is a key that links this app to your LeakPok account."
+	tokenWhere := "Where to find it: on leakpok.com, open the account menu (top right) → Get started → " +
+		"step « Install the import app & link it » → click Copy."
+	wrapped := func(text string, low bool) *widget.Label {
+		l := widget.NewLabel(text)
+		l.Wrapping = fyne.TextWrapWord
+		if low {
+			l.Importance = widget.LowImportance
+		}
+		return l
+	}
+
 	tokenState := widget.NewLabel("")
-	refreshTokenState := func() {
-		if validToken(cfg.Token) {
+	tokenState.Wrapping = fyne.TextWrapWord
+	refreshTokenState = func() {
+		switch {
+		case !validToken(cfg.Token):
+			tokenState.SetText("Not set — required before the first upload.")
+		case cfg.Account != "":
+			tokenState.SetText("Linked to " + cfg.Account + "  (" + maskToken(cfg.Token) + ")")
+		default:
 			tokenState.SetText(maskToken(cfg.Token))
-		} else {
-			tokenState.SetText("none — required before the first upload")
 		}
 	}
 	refreshTokenState()
 
+	// verifyAndSave : fait authentifier le token par le serveur AVANT de l'enregistrer, et dit
+	// clairement ce qui se passe. Succès = envoi complet lancé tout de suite.
+	verifyAndSave := func(t string) {
+		status.SetText("Checking token…")
+		go func() {
+			who, err := NewClient(cfg.BaseURL, t).CheckToken()
+			fyne.Do(func() {
+				save := func() bool {
+					cfg.Token = t
+					cfg.Account = who.Describe()
+					if errSave := saveConfig(cfg); errSave != nil {
+						dialog.ShowError(errSave, w)
+						return false
+					}
+					refreshTokenState()
+					updateSendState()
+					return true
+				}
+				switch {
+				case errors.Is(err, ErrUnauthorized):
+					status.SetText("Token rejected.")
+					d := dialog.NewError(errors.New(
+						"This token was not accepted by LeakPok.\n\n"+
+							"Copy it again from leakpok.com → Get started (button « Copy ») and paste the whole "+
+							"token — it starts with lfu_. If you generated a new token since, only the newest one works."), w)
+					d.SetOnClosed(func() { tokenDialog() })
+					d.Show()
+				case errors.Is(err, ErrSubscriptionInactive):
+					// Token valide : on le garde, l'envoi reprendra à la réactivation.
+					if !save() {
+						return
+					}
+					status.SetText("Token valid — subscription not active.")
+					dialog.ShowInformation("Token valid, subscription inactive",
+						"This token is valid, but the LeakPok subscription for its format is not active.\n"+
+							"Uploads will start on their own once it is reactivated.", w)
+				case err != nil:
+					// Serveur injoignable : on ne peut ni valider ni invalider. On enregistre
+					// quand même (l'utilisateur est peut-être hors ligne) en le disant.
+					if !save() {
+						return
+					}
+					status.SetText("Token saved, but not verified (server unreachable).")
+					dialog.ShowInformation("Token saved — not verified",
+						"LeakPok could not be reached to check this token ("+err.Error()+").\n"+
+							"It is saved; the app will try again with the next upload.", w)
+				default:
+					if !save() {
+						return
+					}
+					msg := "Token verified. This app is now linked to your LeakPok account"
+					if cfg.Account != "" {
+						msg = "Token verified. This app is now linked to " + cfg.Account
+					}
+					status.SetText("Token verified.")
+					if tabs != nil {
+						tabs.SelectIndex(0) // retour à l'essentiel une fois configuré
+					}
+					dialog.ShowInformation("Token verified", msg+".\n\n"+
+						"Your hand histories are being sent now. The first upload sends your whole history "+
+						"and can take a while — leave the app open (it keeps running in the notification area).", w)
+					sendNow() // envoi complet tout de suite, sans attendre un clic ni le prochain tick
+				}
+			})
+		}()
+	}
+
 	tokenDialog = func() {
 		entry := widget.NewPasswordEntry()
-		entry.SetPlaceHolder("lfu_…")
-		items := []*widget.FormItem{
-			widget.NewFormItem("Token", entry),
-			widget.NewFormItem("", widget.NewLabel("Generated in your web profile (Import section).")),
-		}
-		dialog.ShowForm("Upload token", "Save", "Cancel", items, func(ok bool) {
+		entry.SetPlaceHolder("lfu_…  (paste with Ctrl+V)")
+		content := container.NewVBox(
+			wrapped(tokenWhat, false),
+			wrapped(tokenWhere, true),
+			tokenLink(),
+			entry,
+			wrapped("Then click Save: the app checks the token right away and tells you if it works.", true),
+		)
+		d := dialog.NewCustomConfirm("Upload token", "Save", "Cancel", content, func(ok bool) {
 			if !ok {
 				return
 			}
 			t := strings.TrimSpace(entry.Text)
 			if !validToken(t) {
-				dialog.ShowError(errors.New("unexpected format: an upload token starts with lfu_"), w)
+				d := dialog.NewError(errors.New(
+					"This doesn't look like an upload token: it should start with lfu_.\n"+
+						"Use the « Copy » button next to your token on leakpok.com → Get started."), w)
+				d.SetOnClosed(func() { tokenDialog() })
+				d.Show()
 				return
 			}
-			// Le format ne prouve rien : on fait authentifier le token par le serveur AVANT de
-			// l'enregistrer. Sans ça, un token mal collé n'échouerait qu'au premier envoi,
-			// après un scan complet — des minutes perdues pour une faute de copier-coller.
-			status.SetText("Checking token…")
-			go func() {
-				err := NewClient(cfg.BaseURL, t).CheckToken()
-				fyne.Do(func() {
-					switch {
-					case errors.Is(err, ErrUnauthorized):
-						status.SetText("Token rejected.")
-						dialog.ShowError(errors.New(
-							"The server rejected this token.\nCheck that you copied it in full from your profile, and that it has not been revoked."), w)
-						return
-					case err != nil:
-						// Serveur injoignable : on ne peut ni valider ni invalider. On enregistre
-						// quand même (l'utilisateur est peut-être hors ligne) en le disant.
-						cfg.Token = t
-						if errSave := saveConfig(cfg); errSave != nil {
-							dialog.ShowError(errSave, w)
-							return
-						}
-						refreshTokenState()
-						updateSendState()
-						status.SetText("Token saved (unverified: server unreachable).")
-						return
-					}
-					cfg.Token = t
-					if errSave := saveConfig(cfg); errSave != nil {
-						dialog.ShowError(errSave, w)
-						return
-					}
-					refreshTokenState()
-					updateSendState()
-					status.SetText("Token verified. Ready to send.")
-					if tabs != nil {
-						tabs.SelectIndex(0) // retour à l'essentiel une fois configuré
-					}
-				})
-			}()
+			verifyAndSave(t)
 		}, w)
+		d.Resize(fyne.NewSize(500, 340))
+		d.Show()
+		w.Canvas().Focus(entry)
 	}
 
 	tokenCard := widget.NewCard("Upload token", "",
-		container.NewBorder(nil, nil, nil,
-			widget.NewButtonWithIcon("", theme.SettingsIcon(), func() { tokenDialog() }),
-			tokenState,
+		container.NewVBox(
+			container.NewBorder(nil, nil, nil,
+				widget.NewButtonWithIcon("Change…", theme.SettingsIcon(), func() { tokenDialog() }),
+				tokenState,
+			),
+			widget.NewSeparator(),
+			wrapped(tokenWhat, true),
+			wrapped(tokenWhere, true),
+			tokenLink(),
 		))
 
 	// Autostart : case décochée par défaut, ne touche au registre que sur action de l'utilisateur.
@@ -570,6 +678,7 @@ func runGUI(startHidden bool) {
 			}
 			return t
 		},
+		func() []string { return cfg.SentFolders },
 		func(time.Time) {
 			// Pas de notification système : en pleine session, une toast toutes les 10 min
 			// gênerait le jeu. Le statut de la fenêtre suffit.
@@ -622,7 +731,7 @@ func summaryText(res *SendResult) string {
 		s += fmt.Sprintf("⚠ %d chunk(s) permanently rejected.\n", res.RejectedChunks)
 	}
 	if n := len(res.UnknownPseudos); n > 0 {
-		s += fmt.Sprintf("⚠ %d screen name(s) to confirm in your web profile:\n", n)
+		s += fmt.Sprintf("⚠ %d screen name(s) to confirm on leakpok.com → Get started:\n", n)
 		for _, p := range res.UnknownPseudos {
 			s += "  • " + p.Pseudo + " (" + p.Room + ")\n"
 		}

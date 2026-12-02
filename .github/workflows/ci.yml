@@ -1,0 +1,38 @@
+# Vérification de chaque PR et de main : vet, tests et build complet (CGo).
+# Aucun secret, aucune signature : ce workflow tourne aussi sur les PR venant de forks.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      - name: gofmt
+        shell: bash
+        run: |
+          out="$(gofmt -l .)"
+          [ -z "$out" ] || { echo "Fichiers à formater :"; echo "$out"; exit 1; }
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Tests
+        run: go test ./...
+
+      - name: Build
+        env:
+          CGO_ENABLED: "1"
+        run: go build -ldflags "-H=windowsgui -s -w" -o leakpok-agent.exe .

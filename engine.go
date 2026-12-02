@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -51,6 +52,12 @@ func runSend(ctx context.Context, cfg *Config, prog Progress) (*SendResult, erro
 		return nil, errors.New("no hand history folder (auto-detect found none and the config lists none)")
 	}
 
+	// Horodatage pris AVANT le scan : c'est lui qui devient LastSend. Pris à la fin (comme avant
+	// 1.0.3), un fichier modifié pendant un long premier envoi (scan + zip + upload de plusieurs
+	// minutes, souvent en jouant) avait un mtime antérieur à LastSend et n'était plus jamais
+	// renvoyé par l'envoi périodique tant qu'il ne bougeait pas de nouveau.
+	started := time.Now()
+
 	prog.stage("Scanning folders…")
 	files, err := scanFolders(ctx, folders, prog.Scan)
 	if err != nil {
@@ -58,6 +65,7 @@ func runSend(ctx context.Context, cfg *Config, prog Progress) (*SendResult, erro
 	}
 	res := &SendResult{Scanned: len(files)}
 	if len(files) == 0 {
+		markSent(cfg, folders, started)
 		return res, nil
 	}
 
@@ -113,6 +121,38 @@ func runSend(ctx context.Context, cfg *Config, prog Progress) (*SendResult, erro
 	// cfg.Folders n'est PAS réécrit : il ne contient que les dossiers ajoutés manuellement.
 	// Les dossiers auto-détectés se recalculent à chaque run — les figer dans la config
 	// transformerait de l'autodetect en manuel et polluerait la liste éditable de la GUI.
-	cfg.LastSend = time.Now().Format(time.RFC3339)
+	markSent(cfg, folders, started)
 	return res, nil
+}
+
+// markSent : envoi complet réussi. LastSend = début du scan ; SentFolders = dossiers couverts,
+// pour que l'envoi périodique repère un dossier apparu depuis (cf. hasNewFolder).
+func markSent(cfg *Config, folders []Folder, started time.Time) {
+	cfg.LastSend = started.Format(time.RFC3339)
+	// Nouvelle tranche (pas de réemploi du tableau) : le watcher la lit depuis sa goroutine.
+	sent := make([]string, 0, len(folders))
+	for _, f := range folders {
+		sent = append(sent, f.Path)
+	}
+	cfg.SentFolders = sent
+}
+
+// hasNewFolder : un dossier à scanner n'a jamais fait partie d'un envoi réussi. Ses fichiers
+// sont souvent ANCIENS (archive ajoutée à la main, room installée après coup, dossier
+// auto-détecté tardivement) : leur mtime est antérieur à LastSend, donc l'envoi périodique,
+// qui ne regarde que l'activité récente, ne les aurait jamais envoyés.
+func hasNewFolder(folders []Folder, sent []string) bool {
+	for _, f := range folders {
+		known := false
+		for _, p := range sent {
+			if strings.EqualFold(p, f.Path) {
+				known = true
+				break
+			}
+		}
+		if !known {
+			return true
+		}
+	}
+	return false
 }

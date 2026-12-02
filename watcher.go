@@ -34,9 +34,11 @@ func latestActivity(folders []Folder) time.Time {
 }
 
 // watchSessions tourne en fond tant que l'app est ouverte et appelle send(latest) au plus une
-// fois par sendEvery, seulement s'il y a de l'activité postérieure au dernier envoi réussi.
+// fois par sendEvery, seulement s'il y a de l'activité postérieure au dernier envoi réussi OU
+// un dossier qui n'a jamais été couvert par un envoi réussi (dossier ajouté, room installée
+// après coup, autodetect tardif : fichiers anciens que le critère de date ignorerait).
 // stop : fermer le canal pour arrêter proprement.
-func watchSessions(getFolders func() []Folder, getLastSend func() time.Time, send func(time.Time), stop <-chan struct{}) {
+func watchSessions(getFolders func() []Folder, getLastSend func() time.Time, getSentFolders func() []string, send func(time.Time), stop <-chan struct{}) {
 	ticker := time.NewTicker(watchInterval)
 	defer ticker.Stop()
 
@@ -46,8 +48,10 @@ func watchSessions(getFolders func() []Folder, getLastSend func() time.Time, sen
 		case <-stop:
 			return
 		case <-ticker.C:
-			latest := latestActivity(getFolders())
-			if latest.IsZero() || !latest.After(getLastSend()) {
+			folders := getFolders()
+			latest := latestActivity(folders)
+			recent := !latest.IsZero() && latest.After(getLastSend())
+			if !recent && !hasNewFolder(folders, getSentFolders()) {
 				continue // rien de nouveau depuis le dernier envoi réussi
 			}
 			if time.Since(lastAttempt) < sendEvery {

@@ -26,8 +26,10 @@ Plus les dossiers que vous ajoutez vous-même dans l'onglet **Folders**. Un doss
 
 ## Ce que l'agent envoie, et quand
 
-- Toutes les 10 minutes, **si un fichier a changé** depuis le dernier envoi réussi. Le bouton
-  « Send now » force un envoi.
+- Quand vous collez votre token, l'agent le fait vérifier par le serveur (`GET /api/hh/whoami`),
+  qui répond à quel compte il est relié (format et e-mail, affichés dans l'onglet Settings).
+- Juste après, puis à chaque ajout de dossier : un envoi complet. Ensuite, toutes les 10 minutes,
+  **si un fichier a changé** depuis le dernier envoi réussi. Le bouton « Send now » force un envoi.
 - L'agent annonce d'abord l'empreinte SHA-1 de chaque fichier (`POST /api/hh/manifest`). Le
   serveur répond ceux qui lui manquent, et seuls ceux-là sont envoyés, en zips
   (`POST /api/hh/upload`).

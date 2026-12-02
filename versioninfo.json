@@ -1,7 +1,7 @@
 {
   "FixedFileInfo": {
-    "FileVersion":    { "Major": 1, "Minor": 0, "Patch": 2, "Build": 0 },
-    "ProductVersion": { "Major": 1, "Minor": 0, "Patch": 2, "Build": 0 },
+    "FileVersion":    { "Major": 1, "Minor": 0, "Patch": 3, "Build": 0 },
+    "ProductVersion": { "Major": 1, "Minor": 0, "Patch": 3, "Build": 0 },
     "FileFlagsMask": "3f", "FileFlags": "00",
     "FileOS": "040004", "FileType": "01", "FileSubType": "00"
   },
@@ -11,8 +11,8 @@
     "FileDescription":  "Automatic hand history import for Leakpok",
     "InternalName":     "leakpok-agent",
     "OriginalFilename": "leakpok-agent.exe",
-    "FileVersion":      "1.0.2",
-    "ProductVersion":   "1.0.2",
+    "FileVersion":      "1.0.3",
+    "ProductVersion":   "1.0.3",
     "LegalCopyright":   "Copyright (C) 2026 SecureMyData"
   },
   "VarFileInfo": { "Translation": { "LangID": "040C", "CharsetID": "04B0" } },

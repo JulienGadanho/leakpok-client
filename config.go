@@ -59,6 +59,12 @@ type Config struct {
 	// Excluded : chemins auto-détectés que l'utilisateur a retirés. Sans cette liste, un dossier
 	// auto supprimé reviendrait au scan suivant (l'autodetect le retrouve à chaque lancement).
 	Excluded []string `json:"excluded,omitempty"`
+	// SentFolders : dossiers couverts par le dernier envoi réussi. Un dossier absent de cette
+	// liste déclenche un envoi complet (ses fichiers anciens échappent au critère de date).
+	SentFolders []string `json:"sent_folders,omitempty"`
+	// Account : à qui le token est relié (« MTT · email », réponse whoami), pour l'affichage.
+	// Jamais le token lui-même.
+	Account string `json:"account,omitempty"`
 }
 
 func (c *Config) isExcluded(path string) bool {

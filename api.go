@@ -10,12 +10,18 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
 
 // ErrUnauthorized : token invalide ou révoqué. FATAL — on arrête tout et on redemande le token.
 // Réessayer ne peut pas aider et userait le token révoqué contre le rate limit.
 var ErrUnauthorized = errors.New("upload token rejected (401)")
+
+// ErrSubscriptionInactive : le token est valide mais l'abonnement du format auquel il appartient
+// n'est pas actif (HTTP 403 subscription_inactive sur whoami, manifeste et upload). Réessayer ne
+// sert à rien tant que l'abonnement n'est pas réactivé ; le token, lui, reste bon.
+var ErrSubscriptionInactive = errors.New("the subscription linked to this token is not active (403)")
 
 // permanentError : rejet définitif d'un chunk (413 trop gros, 422 zip refusé, 400 malformé).
 // On ne réessaie pas — on journalise et on passe au chunk suivant.
@@ -78,29 +84,70 @@ type uploadResponse struct {
 	} `json:"ignored"`
 }
 
-// CheckToken valide le token AUPRÈS DU SERVEUR : manifeste vide, qui n'annonce aucun fichier et
-// ne crée aucun pseudo — l'appel ne sert qu'à faire authentifier le Bearer. Retourne
-// ErrUnauthorized si le token est refusé, une erreur réseau si le serveur est injoignable.
-//
-// Une seule tentative et un timeout court : c'est un contrôle interactif derrière un bouton,
-// pas un transfert — mieux vaut rendre la main vite que d'enchaîner cinq backoffs.
-func (c *Client) CheckToken() error {
-	body, err := json.Marshal(manifestRequest{Files: []manifestFile{}, Pseudos: []manifestPseudo{}})
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequest("POST", c.baseURL+"/api/hh/manifest", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
+// WhoAmI : à qui appartient le token (GET /api/hh/whoami). Jamais le token ni d'id interne.
+type WhoAmI struct {
+	Label    string `json:"label"`
+	GameType string `json:"game_type"`
+	Email    string `json:"email"`
+	Status   string `json:"status"`
+}
 
+// Describe : « MTT · me@example.com », pour dire à l'utilisateur à quel compte l'app est reliée.
+func (w *WhoAmI) Describe() string {
+	if w == nil {
+		return ""
+	}
+	parts := []string{}
+	if w.GameType != "" {
+		parts = append(parts, strings.ToUpper(w.GameType))
+	}
+	if w.Email != "" {
+		parts = append(parts, w.Email)
+	} else if w.Label != "" {
+		parts = append(parts, w.Label)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// CheckToken valide le token AUPRÈS DU SERVEUR et dit à quel compte il appartient
+// (GET /api/hh/whoami). Retourne ErrUnauthorized si le token est refusé,
+// ErrSubscriptionInactive si l'abonnement du format est inactif, une autre erreur si le serveur
+// est injoignable. Repli sur un manifeste vide si le serveur ne connaît pas whoami (404 : serveur
+// plus ancien) — le manifeste vide n'annonce aucun fichier et ne crée aucun pseudo ; l'identité
+// est alors nil.
+//
+// Une seule tentative et un timeout court : c'est un contrôle interactif juste après le collage,
+// pas un transfert — mieux vaut rendre la main vite que d'enchaîner cinq backoffs.
+func (c *Client) CheckToken() (*WhoAmI, error) {
 	prev := c.http.Timeout
 	c.http.Timeout = 20 * time.Second
 	defer func() { c.http.Timeout = prev }()
 
+	req, err := http.NewRequest("GET", c.baseURL+"/api/hh/whoami", nil)
+	if err != nil {
+		return nil, err
+	}
+	var who WhoAmI
+	err = c.do(req, &who)
+	var perm *permanentError
+	if err == nil {
+		return &who, nil
+	}
+	if !errors.As(err, &perm) || perm.status != http.StatusNotFound {
+		return nil, err
+	}
+
+	body, err := json.Marshal(manifestRequest{Files: []manifestFile{}, Pseudos: []manifestPseudo{}})
+	if err != nil {
+		return nil, err
+	}
+	req, err = http.NewRequest("POST", c.baseURL+"/api/hh/manifest", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
 	var out manifestResponse
-	return c.do(req, &out)
+	return nil, c.do(req, &out)
 }
 
 // Manifest annonce ce que le client détient ; le serveur répond ce qui lui manque.
@@ -190,6 +237,8 @@ func (c *Client) do(r *http.Request, out any) error {
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
 		return ErrUnauthorized
+	case resp.StatusCode == http.StatusForbidden && serverMessage(body) == "subscription_inactive":
+		return ErrSubscriptionInactive
 	case resp.StatusCode == http.StatusRequestEntityTooLarge,
 		resp.StatusCode == http.StatusUnprocessableEntity,
 		resp.StatusCode == http.StatusBadRequest:
@@ -227,7 +276,7 @@ func (c *Client) retry(label string, fn func() error) error {
 		if err == nil {
 			return nil
 		}
-		if errors.Is(err, ErrUnauthorized) {
+		if errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrSubscriptionInactive) {
 			return err
 		}
 		var perm *permanentError

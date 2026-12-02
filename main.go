@@ -16,7 +16,7 @@ import (
 	"strings"
 )
 
-const version = "1.0.2"
+const version = "1.0.3"
 
 func main() {
 	// Sans argument (double-clic) : la fenêtre. --tray (autostart Windows) : GUI cachée dans la
@@ -45,7 +45,7 @@ func main() {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		if errors.Is(err, ErrUnauthorized) {
-			fmt.Fprintln(os.Stderr, "→ Generate a new token in your web profile, then run: leakpok-import token <lfu_…>")
+			fmt.Fprintln(os.Stderr, "→ Get a new token on leakpok.com → Get started (setup checklist), then run: leakpok-import token <lfu_…>")
 		}
 		os.Exit(1)
 	}
@@ -57,7 +57,7 @@ func usage() {
 Usage:
   leakpok-import send           scan and upload new hands
   leakpok-import detect         list detected hand history folders (uploads nothing)
-  leakpok-import token <lfu_…>  save the upload token (generated in your web profile)
+  leakpok-import token <lfu_…>  save the upload token (leakpok.com → Get started)
   leakpok-import version`)
 }
 
@@ -77,11 +77,16 @@ func cmdToken(args []string) error {
 	}
 	// Validation par le serveur avant enregistrement (cf. CheckToken) : un token mal collé doit
 	// échouer ici, pas au milieu du premier envoi.
-	switch err := NewClient(cfg.BaseURL, t).CheckToken(); {
+	who, err := NewClient(cfg.BaseURL, t).CheckToken()
+	switch {
 	case errors.Is(err, ErrUnauthorized):
 		return errors.New("token rejected by the server (mis-copied, or revoked)")
+	case errors.Is(err, ErrSubscriptionInactive):
+		return errors.New("token valid, but the subscription for its format is not active")
 	case err != nil:
 		fmt.Println("⚠ Token not verified (server unreachable) — saved anyway.")
+	case who != nil:
+		fmt.Println("Token verified — linked to", who.Describe())
 	}
 	cfg.Token = t
 	if err := saveConfig(cfg); err != nil {
