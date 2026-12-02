@@ -3,7 +3,9 @@
 package main
 
 import (
+	"context"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -39,4 +41,33 @@ func TestUnsignedFileRefused(t *testing.T) {
 	if err := verifyUpdateFile(exe, semver{99, 0, 0}); err == nil {
 		t.Fatal("unsigned exe accepted as an update")
 	}
+}
+
+// TestLiveUpdateChain : chaîne complète contre GitHub (LEAKPOK_LIVE_UPDATE=1) : API des releases,
+// redirections de téléchargement, SHA-256, signature, éditeur et version de la dernière release.
+// Seul le contrôle « plus récente que la version installée » n'est pas rejoué.
+func TestLiveUpdateChain(t *testing.T) {
+	if os.Getenv("LEAKPOK_LIVE_UPDATE") != "1" {
+		t.Skip("LEAKPOK_LIVE_UPDATE not set")
+	}
+	ctx := context.Background()
+	info, err := checkLatest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(t.TempDir(), "leakpok-agent.exe")
+	if err := downloadUpdate(ctx, info, dest); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifySignedBy(dest); err != nil {
+		t.Fatal(err)
+	}
+	got, err := fileVersion(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != info.Version {
+		t.Fatalf("exe version %s, release %s", got, info.Version)
+	}
+	t.Logf("release %s verified (%d bytes)", info.Tag, info.Size)
 }

@@ -131,7 +131,8 @@ func pkcs7Signer(der []byte) (*x509.Certificate, error) {
 		return nil, errors.New("signature is not PKCS#7 SignedData")
 	}
 	var sd pkcs7SignedData
-	if _, err := asn1.Unmarshal(ci.Content.FullBytes, &sd); err != nil {
+	// Content est l'élément [0] EXPLICIT lui-même : la SignedData est son contenu (Bytes).
+	if _, err := asn1.Unmarshal(ci.Content.Bytes, &sd); err != nil {
 		return nil, fmt.Errorf("unreadable SignedData: %w", err)
 	}
 	if len(sd.SignerInfos) != 1 {

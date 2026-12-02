@@ -42,6 +42,8 @@ jobs:
           echo "LEAKPOK_SIGNED_VERSION=${tag#v}" >> "$GITHUB_ENV"
 
       - name: Tests
+        env:
+          LEAKPOK_LIVE_UPDATE: "1"
         run: go test ./...
 
       - name: Build
