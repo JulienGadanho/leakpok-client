@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -27,12 +28,15 @@ const (
 // ne vaut pas la complexité ; la marge serveur (50 Mo) absorbe le pire cas.
 // onProgress est appelé après chaque fichier zippé : compresser un gros corpus prend des
 // minutes et se fait AVANT le premier envoi — sans ce retour, l'interface semble figée.
-func buildChunks(ctx context.Context, files []ScannedFile, scratchDir string, onProgress func(done, total int)) ([]string, error) {
+//
+// skipped : fichiers modifiés depuis leur empreinte (session en cours d'écriture). Le serveur
+// ignorerait leur contenu, dont le sha1 n'a pas été annoncé ; ils repartent au prochain envoi,
+// puisque leur date de modification est postérieure au début de celui-ci.
+func buildChunks(ctx context.Context, files []ScannedFile, scratchDir string, onProgress func(done, total int)) (chunks []string, skipped int, err error) {
 	if err := os.MkdirAll(scratchDir, 0o700); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	var chunks []string
 	var zw *zip.Writer
 	var zf *os.File
 	var curBytes int64
@@ -65,43 +69,85 @@ func buildChunks(ctx context.Context, files []ScannedFile, scratchDir string, on
 		if ctx.Err() != nil {
 			closeCurrent()
 			cleanupChunks(chunks) // annulation : ne pas laisser de zips orphelins dans le temp
-			return nil, ctx.Err()
+			return nil, 0, ctx.Err()
 		}
-		if zw == nil || curBytes+sf.Size > maxChunkBytes || curEntries+1 > maxChunkEntries {
-			if err := closeCurrent(); err != nil {
-				return nil, err
-			}
-			if err := openNext(); err != nil {
-				return nil, err
-			}
-		}
-		if err := addFile(zw, sf); err != nil {
-			closeCurrent()
-			return nil, fmt.Errorf("adding %s to the chunk: %w", sf.AbsPath, err)
-		}
-		curBytes += sf.Size
-		curEntries++
 		if onProgress != nil {
 			onProgress(i+1, len(files))
 		}
+		data, err := fileContent(sf)
+		size := int64(len(data))
+		if errors.Is(err, errTooLargeForCheck) {
+			size, err = sf.Size, nil // très gros fichier : copié en flux, sans revérification
+		}
+		if err != nil {
+			skipped++ // illisible ou modifié depuis le scan : repartira au prochain envoi
+			continue
+		}
+		if zw == nil || curBytes+size > maxChunkBytes || curEntries+1 > maxChunkEntries {
+			if err := closeCurrent(); err != nil {
+				return nil, 0, err
+			}
+			if err := openNext(); err != nil {
+				return nil, 0, err
+			}
+		}
+		w, err := zw.Create(sf.RelPath)
+		if err == nil && data != nil {
+			_, err = w.Write(data)
+		} else if err == nil {
+			err = copyFile(w, sf.AbsPath)
+		}
+		if err != nil {
+			closeCurrent()
+			cleanupChunks(chunks)
+			return nil, 0, fmt.Errorf("adding %s to the chunk: %w", sf.AbsPath, err)
+		}
+		curBytes += size
+		curEntries++
 	}
 	if err := closeCurrent(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return chunks, nil
+	return chunks, skipped, nil
 }
 
-func addFile(zw *zip.Writer, sf ScannedFile) error {
-	in, err := os.Open(sf.AbsPath)
+var (
+	// errChangedSinceScan : le fichier ne correspond plus à l'empreinte annoncée au manifeste.
+	errChangedSinceScan = errors.New("file changed since it was scanned")
+	// errTooLargeForCheck : au-delà de maxSnapshotBytes, le fichier n'est pas chargé en mémoire.
+	errTooLargeForCheck = errors.New("file too large to check in memory")
+)
+
+// fileContent : les octets à zipper, garantis conformes au sha1 annoncé. L'instantané pris au
+// scan quand il existe ; sinon le fichier relu et revérifié.
+func fileContent(sf ScannedFile) ([]byte, error) {
+	if sf.Data != nil {
+		return sf.Data, nil
+	}
+	f, err := os.Open(sf.AbsPath)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxSnapshotBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxSnapshotBytes {
+		return nil, errTooLargeForCheck
+	}
+	if sha1Hex(data) != sf.Sha1 {
+		return nil, errChangedSinceScan
+	}
+	return data, nil
+}
+
+func copyFile(w io.Writer, path string) error {
+	in, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-
-	w, err := zw.Create(sf.RelPath)
-	if err != nil {
-		return err
-	}
 	_, err = io.Copy(w, in)
 	return err
 }

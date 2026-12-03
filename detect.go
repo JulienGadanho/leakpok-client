@@ -78,7 +78,8 @@ func windowsPatterns() []pattern {
 		},
 		{
 			// %LOCALAPPDATA%\<skin>\HandHistory\<pseudo>. Les skins nationaux installent des
-			// dossiers distincts.
+			// dossiers distincts. Les récapitulatifs de tournoi sont rangés à part, sous
+			// %LOCALAPPDATA%\<skin>\TournSummary\<pseudo>, avec la même structure.
 			room: "pokerstars",
 			roots: func() []string {
 				local := os.Getenv("LOCALAPPDATA")
@@ -87,7 +88,9 @@ func windowsPatterns() []pattern {
 				}
 				var out []string
 				for _, skin := range []string{"PokerStars", "PokerStars.FR", "PokerStars.EU"} {
-					out = append(out, filepath.Join(local, skin, "HandHistory"))
+					out = append(out,
+						filepath.Join(local, skin, "HandHistory"),
+						filepath.Join(local, skin, "TournSummary"))
 				}
 				return out
 			},

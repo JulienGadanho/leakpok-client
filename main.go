@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const version = "1.0.7"
+const version = "1.0.8"
 
 func main() {
 	// Sans argument (double-clic) : la fenêtre. --tray (autostart Windows) : GUI cachée dans la
@@ -110,7 +110,7 @@ func cmdToken(args []string) error {
 	case who != nil:
 		fmt.Println("Token verified — linked to", who.Describe())
 	}
-	cfg.Token = t
+	cfg.setToken(t)
 	if err := saveConfig(cfg); err != nil {
 		return err
 	}
@@ -146,7 +146,7 @@ func cmdSend() error {
 			}
 			fmt.Printf("ok (%d files so far).\n", received)
 		},
-	})
+	}, true) // la commande send vérifie tout : c'est une demande explicite
 	if err != nil {
 		return err
 	}
