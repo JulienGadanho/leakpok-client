@@ -147,10 +147,17 @@ func Run(opts Options) {
 
 	var tokenDialog func()
 	var refreshTokenState func()
+	var sendNow func()
 
-	// Rappel token : visible sous le bouton d'envoi tant que rien n'est configuré.
-	tokenSetupBtn := widget.NewButtonWithIcon(i18n.T("Set up upload token…"), theme.WarningIcon(),
-		func() { tokenDialog() })
+	// « Relier mon compte » (link.go). linked est complété plus bas, une fois l'affichage construit.
+	link := &linkFlow{a: a, w: w, cfg: cfg}
+
+	// Sans token : « Relier mon compte » sous le bouton d'envoi, et la saisie manuelle en repli.
+	tokenSetupBtn := widget.NewButtonWithIcon(i18n.T("Link my account"), theme.LoginIcon(),
+		func() { link.Start(sendNow) })
+	tokenSetupBtn.Importance = widget.HighImportance
+	manualTokenBtn := widget.NewButton(i18n.T("I already have a token"), func() { tokenDialog() })
+	manualTokenBtn.Importance = widget.LowImportance
 
 	// Annulation : sans elle, un envoi long ne peut être arrêté que par la mort du process —
 	// et fermer la fenêtre la masque dans le tray, ce qui donne l'illusion d'une app disparue.
@@ -169,6 +176,7 @@ func Run(opts Options) {
 			// Aucun dossier de HH : rien à envoyer — le bouton disparaît au lieu d'être grisé.
 			sendBtn.Hide()
 			tokenSetupBtn.Hide()
+			manualTokenBtn.Hide()
 			status.SetText(i18n.T("Add a hand history folder (Folders tab) to get started."))
 			return
 		}
@@ -176,10 +184,12 @@ func Run(opts Options) {
 		if config.ValidToken(cfg.Token) {
 			sendBtn.Enable()
 			tokenSetupBtn.Hide()
+			manualTokenBtn.Hide()
 		} else {
 			sendBtn.Disable()
 			tokenSetupBtn.Show()
-			status.SetText(i18n.T("Set up your upload token to get started."))
+			manualTokenBtn.Show()
+			status.SetText(i18n.T("Link this app to your LeakPok account to get started."))
 		}
 	}
 
@@ -198,7 +208,7 @@ func Run(opts Options) {
 	var doSend func(full bool)
 	doSend = func(full bool) {
 		if !config.ValidToken(cfg.Token) {
-			tokenDialog()
+			link.Start(sendNow)
 			return
 		}
 		if !sending.CompareAndSwap(false, true) {
@@ -285,17 +295,21 @@ func Run(opts Options) {
 				if err != nil {
 					status.SetText(i18n.T("Upload interrupted."))
 					if errors.Is(err, api.ErrUnauthorized) {
-						// Token révoqué : on le purge et on repropose la saisie.
+						// Appareil délié sur le site (ou token révoqué) : on oublie le token et on
+						// propose de relier à nouveau.
 						cfg.SetToken("")
 						cfg.Account = ""
 						config.Save(cfg)
 						refreshTokenState()
 						updateSendState()
-						d := newError(errors.New(i18n.T(
-							"The server no longer accepts this upload token (it was revoked or replaced).\n"+
-								"Generate a new one on leakpok.com/profile (section « Desktop import »), then paste it here.")), w)
-						d.SetOnClosed(func() { tokenDialog() })
-						d.Show()
+						dialog.ShowCustomConfirm(i18n.T("Device unlinked"), i18n.T("Link my account"), i18n.T("Close"),
+							wrapped(i18n.T("This computer is no longer linked to your LeakPok account: it was unlinked "+
+								"on the site, or its access was revoked. Link it again to resume uploads."), false),
+							func(ok bool) {
+								if ok {
+									link.Start(sendNow)
+								}
+							}, w)
 						return
 					}
 					if errors.Is(err, api.ErrSubscriptionInactive) {
@@ -330,6 +344,7 @@ func Run(opts Options) {
 		sendBtn,
 		cancelBtn,
 		tokenSetupBtn,
+		manualTokenBtn,
 		busy,
 		progress,
 		detail,
@@ -370,7 +385,7 @@ func Run(opts Options) {
 	// sendNow : envoi complet immédiat si l'app est prête (token + au moins un dossier). Appelé
 	// après la validation du token et après l'ajout d'un dossier ; si un envoi tourne déjà, il
 	// est relancé à la fin (rerun).
-	sendNow := func() {
+	sendNow = func() {
 		if config.ValidToken(cfg.Token) && folderCount > 0 {
 			doSend(true)
 		}
@@ -535,17 +550,64 @@ func Run(opts Options) {
 
 	tokenState := widget.NewLabel("")
 	tokenState.Wrapping = fyne.TextWrapWord
+	accountLinkBtn := widget.NewButtonWithIcon(i18n.T("Link my account"), theme.LoginIcon(),
+		func() { link.Start(sendNow) })
+	accountLinkBtn.Importance = widget.HighImportance
+	var unlinkBtn *widget.Button
 	refreshTokenState = func() {
 		switch {
 		case !config.ValidToken(cfg.Token):
-			tokenState.SetText(i18n.T("Not set: required before the first upload."))
+			text := i18n.T("Not linked.")
+			if cfg.TokenUnreadable {
+				text += " " + i18n.T("The saved link cannot be read on this computer: link the app again.")
+			}
+			tokenState.SetText(text)
 		case cfg.Account != "":
 			tokenState.SetText(i18n.T("Linked to %s", cfg.Account) + "  (" + config.MaskToken(cfg.Token) + ")")
 		default:
-			tokenState.SetText(config.MaskToken(cfg.Token))
+			tokenState.SetText(i18n.T("Linked") + "  (" + config.MaskToken(cfg.Token) + ")")
+		}
+		if unlinkBtn == nil {
+			return
+		}
+		if config.ValidToken(cfg.Token) {
+			accountLinkBtn.Hide()
+			unlinkBtn.Show()
+		} else {
+			accountLinkBtn.Show()
+			unlinkBtn.Hide()
 		}
 	}
+	// Délier : oubli local du token. L'accès ne disparaît du serveur qu'une fois l'appareil révoqué
+	// sur le site, d'où le rappel.
+	unlinkBtn = widget.NewButtonWithIcon(i18n.T("Unlink this device"), theme.LogoutIcon(), func() {
+		dialog.ShowCustomConfirm(i18n.T("Unlink this device?"), i18n.T("Unlink"), i18n.T("Cancel"),
+			wrapped(i18n.T("LeakPok Agent forgets its token and stops sending your hands. To remove this "+
+				"computer's access for good, also revoke it on leakpok.com/profile (« Linked devices »)."), false),
+			func(ok bool) {
+				if !ok {
+					return
+				}
+				if sendCancel != nil {
+					sendCancel()
+				}
+				cfg.SetToken("")
+				cfg.Account = ""
+				if err := config.Save(cfg); err != nil {
+					showError(err, w)
+				}
+				refreshTokenState()
+				updateSendState()
+			}, w)
+	})
 	refreshTokenState()
+	link.linked = func() {
+		refreshTokenState()
+		updateSendState()
+		if tabs != nil {
+			tabs.SelectIndex(0)
+		}
+	}
 
 	// checkToken : fait authentifier le token par le serveur AVANT de l'enregistrer. Partagé par
 	// l'accueil et la fenêtre de saisie ; done est appelé sur le thread de l'interface.
@@ -644,17 +706,17 @@ func Run(opts Options) {
 		w.Canvas().Focus(entry)
 	}
 
-	tokenCard := widget.NewCard(i18n.T("Upload token"), "",
+	manualBtn := widget.NewButtonWithIcon(i18n.T("Enter a token manually"), theme.DocumentCreateIcon(),
+		func() { tokenDialog() })
+	manualBtn.Importance = widget.LowImportance
+	tokenCard := widget.NewCard(i18n.T("Account"), "",
 		container.NewVBox(
-			container.NewBorder(nil, nil, nil,
-				widget.NewButtonWithIcon(i18n.T("Change…"), theme.SettingsIcon(), func() { tokenDialog() }),
-				tokenState,
-			),
+			tokenState,
+			container.NewHBox(accountLinkBtn, unlinkBtn),
 			widget.NewSeparator(),
-			wrapped(tokenWhat, true),
-			wrapped(tokenWhere, true),
-			tokenLink(),
+			container.NewHBox(manualBtn),
 		))
+	refreshTokenState()
 
 	// Langue : celle de Windows par défaut. Le changement redémarre l'app, plus simple et plus sûr
 	// que de reconstruire chaque écran à chaud.
@@ -902,6 +964,8 @@ func Run(opts Options) {
 				relaunch(selfExe)
 			},
 			checkToken: checkToken,
+			link:       func(after func()) { link.Start(after) },
+			unreadable: cfg.TokenUnreadable,
 			tokenOK:    func() bool { return config.ValidToken(cfg.Token) },
 			account:    func() string { return cfg.Account },
 			folders: func() []config.Folder {

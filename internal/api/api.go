@@ -88,28 +88,42 @@ type uploadResponse struct {
 }
 
 // WhoAmI : à qui appartient le token (GET /api/hh/whoami). Jamais le token ni d'id interne.
+// email et account_label sont masqués par le serveur (« j***@gmail.com »).
 type WhoAmI struct {
-	Label    string `json:"label"`
-	GameType string `json:"game_type"`
-	Email    string `json:"email"`
-	Status   string `json:"status"`
+	Label        string `json:"label"`
+	GameType     string `json:"game_type"`
+	Email        string `json:"email"`
+	AccountLabel string `json:"account_label"`
+	Status       string `json:"status"`
 }
 
-// Describe : « MTT · me@example.com », pour dire à l'utilisateur à quel compte l'app est reliée.
+// Describe : « j***@gmail.com · MTT », pour dire à l'utilisateur à quel compte l'app est reliée.
 func (w *WhoAmI) Describe() string {
 	if w == nil {
 		return ""
 	}
+	return AccountText(firstNonEmpty(w.AccountLabel, w.Email, w.Label), w.GameType)
+}
+
+// AccountText : « compte · FORMAT », l'un ou l'autre pouvant manquer.
+func AccountText(account, format string) string {
 	parts := []string{}
-	if w.GameType != "" {
-		parts = append(parts, strings.ToUpper(w.GameType))
+	if account != "" {
+		parts = append(parts, account)
 	}
-	if w.Email != "" {
-		parts = append(parts, w.Email)
-	} else if w.Label != "" {
-		parts = append(parts, w.Label)
+	if format != "" {
+		parts = append(parts, strings.ToUpper(format))
 	}
 	return strings.Join(parts, " · ")
+}
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 // CheckToken valide le token AUPRÈS DU SERVEUR et dit à quel compte il appartient
