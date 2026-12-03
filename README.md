@@ -8,6 +8,26 @@ sends.
 
 Publisher shown by Windows: **SecureMyData**, the holder of LeakPok's code signing certificate.
 
+## Installation
+
+Download `leakpok-agent.exe` and open it. On first launch the agent offers to install itself:
+
+- it copies itself to `%LOCALAPPDATA%\Programs\LeakPok\leakpok-agent.exe`, for the current user
+  only, with no administrator rights;
+- it adds a Start menu shortcut and, if you leave the box ticked, a desktop shortcut;
+- it starts with Windows, in the notification area;
+- it appears in Windows **Installed apps**, where **Uninstall** removes the shortcuts, the startup
+  entry, the program folder and the local settings (`%APPDATA%\LeakPok`, which holds the token).
+  Hands already sent stay in your LeakPok account.
+
+« Run without installing » keeps it where it is. Agents from version 1.0.8 or earlier that update to
+1.0.9 move to this folder by themselves, with the same settings. The installation code is in
+[`internal/install`](internal/install).
+
+The agent then asks for your upload token and shows the hand history folders it found before the
+first upload. It is available in English, French and Spanish, following the Windows display language;
+the language can be changed in the Settings tab.
+
 ## What the agent reads
 
 Only `.txt` and `.xml` files (hand histories and tournament summaries), in:
@@ -89,13 +109,15 @@ See [BUILD.md](BUILD.md) (in French).
 | Path | Role |
 |---|---|
 | `main.go` | Entry point: GUI by default, `send` / `detect` / `token` subcommands |
-| `internal/gui` | Fyne window (Upload / Folders / Settings tabs), notification area, brand theme and images |
+| `internal/gui` | Fyne window (welcome screens, Upload / Folders / Settings tabs), notification area, brand theme and images |
 | `internal/upload` | Upload sequence shared by the CLI and the GUI, automatic upload every 10 minutes |
 | `internal/hh` | Hand histories on disk: auto-detected folders, folder walk (full or incremental), format detection from the content, zips |
 | `internal/api` | HTTP client: manifest, upload, token check, retries |
 | `internal/update` | Update check on GitHub releases, download, SHA-256, signature and publisher checks, exe replacement |
 | `internal/config` | `%APPDATA%\LeakPok\config.json`, migrations |
-| `internal/platform` | Start with Windows (`Run` key), single instance |
+| `internal/install` | Self-installation, shortcuts, Installed apps entry, uninstall |
+| `internal/i18n` | English, French and Spanish texts, Windows language detection |
+| `internal/platform` | Start with Windows (`Run` key), single instance, restart |
 | `internal/version` | Version number, checked against the tag at release time |
 | `internal/testutil` | Test helpers |
 

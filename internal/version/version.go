@@ -2,4 +2,4 @@
 // tag, et versioninfo.json doit porter le même.
 package version
 
-const Version = "1.0.8"
+const Version = "1.0.9"

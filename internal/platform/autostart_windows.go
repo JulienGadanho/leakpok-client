@@ -65,3 +65,14 @@ func SetAutostart(enable bool) error {
 	}
 	return k.SetStringValue(autostartName, `"`+exe+`" --tray`)
 }
+
+// SetAutostartFor : démarrage avec Windows sur un autre exe que celui qui tourne (installation :
+// la copie installée remplace le fichier téléchargé).
+func SetAutostartFor(exe string) error {
+	k, err := registry.OpenKey(registry.CURRENT_USER, autostartKey, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return k.SetStringValue(autostartName, `"`+exe+`" --tray`)
+}

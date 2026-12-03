@@ -25,6 +25,9 @@ var (
 	colPrimary    = color.NRGBA{R: 0x3a, G: 0xa7, B: 0xe0, A: 0xff} // bleu de l'œil du requin
 	colForeground = color.NRGBA{R: 0xe8, G: 0xea, B: 0xf0, A: 0xff}
 	colHeaderTop  = color.NRGBA{R: 0x1b, G: 0x24, B: 0x40, A: 0xff} // haut du bandeau (dégradé vers le fond)
+	// colMuted : textes secondaires (LowImportance) et désactivés. Celui du thème sombre par défaut
+	// était presque invisible sur ce fond.
+	colMuted = color.NRGBA{R: 0x8b, G: 0x94, B: 0xa8, A: 0xff}
 )
 
 func (t brandTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
@@ -45,6 +48,8 @@ func (t brandTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Colo
 		return colPrimary
 	case theme.ColorNameForeground:
 		return colForeground
+	case theme.ColorNameDisabled:
+		return colMuted
 	default:
 		return t.base.Color(n, theme.VariantDark)
 	}

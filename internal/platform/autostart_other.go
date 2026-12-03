@@ -15,3 +15,5 @@ func AutostartEnabled() bool { return false }
 func SetAutostart(bool) error { return errors.New("autostart not supported on this OS") }
 
 func MigrateAutostart() {}
+
+func SetAutostartFor(string) error { return errors.New("autostart not supported on this OS") }

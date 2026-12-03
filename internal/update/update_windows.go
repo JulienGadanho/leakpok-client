@@ -162,3 +162,17 @@ func cleanupUpdateLeftovers() {
 		}
 	}
 }
+
+// SelfIsRelease : l'exe en cours est une build officielle signée SecureMyData.
+func SelfIsRelease() bool { return selfIsReleaseBuild() }
+
+// OlderThanSelf : la version écrite dans l'exe path est antérieure à celle qui tourne. Un exe
+// illisible ou sans version compte comme plus ancien (il sera remplacé).
+func OlderThanSelf(path string) bool {
+	got, err := fileVersion(path)
+	if err != nil {
+		return true
+	}
+	cur, ok := parseVersion(version.Version)
+	return ok && cur.newerThan(got)
+}

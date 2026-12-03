@@ -20,25 +20,48 @@ import (
 	"github.com/JulienGadanho/leakpok-client/internal/config"
 	"github.com/JulienGadanho/leakpok-client/internal/gui"
 	"github.com/JulienGadanho/leakpok-client/internal/hh"
+	"github.com/JulienGadanho/leakpok-client/internal/i18n"
+	"github.com/JulienGadanho/leakpok-client/internal/install"
 	"github.com/JulienGadanho/leakpok-client/internal/platform"
 	"github.com/JulienGadanho/leakpok-client/internal/upload"
 	"github.com/JulienGadanho/leakpok-client/internal/version"
+	"github.com/ncruces/zenity"
 )
 
 func main() {
-	// Sans argument (double-clic) : la fenêtre. --tray (autostart Windows) : GUI cachée dans la
-	// zone de notification. --updated : lancé par une mise à jour automatique, pendant que
-	// l'ancienne version se termine (on attend qu'elle libère le mutex). Les sous-commandes gardent
-	// la CLI (non soumise au mutex).
-	if isGUI, tray, updated := guiArgs(os.Args[1:]); isGUI {
-		var wait time.Duration
-		if updated {
-			wait = 30 * time.Second
+	// Sans argument (double-clic) : la fenêtre. Les options de lancement (guiArgs) gardent la GUI ;
+	// les sous-commandes gardent la CLI (non soumise au mutex).
+	if opts, wait, ok := guiArgs(os.Args[1:]); ok {
+		cfg, err := config.Load()
+		if err != nil {
+			cfg = &config.Config{}
 		}
-		if !platform.AcquireSingleInstance(wait) {
+		i18n.Set(i18n.Resolve(cfg.Language))
+		var d time.Duration
+		if wait {
+			d = 30 * time.Second
+		}
+		if !platform.AcquireSingleInstance(d) {
 			return // une instance tourne déjà (message affiché côté Windows)
 		}
-		gui.Run(tray, updated)
+		// L'exe s'installe à sa place et c'est la copie installée qui tourne (cf. install.Route).
+		// En cas d'échec, l'agent tourne là où il est, comme avant.
+		if next, installed, err := install.Route(cfg); err == nil && next != "" {
+			args := []string{"--restart"}
+			if opts.Hidden {
+				args = append(args, "--tray")
+			}
+			if opts.Updated {
+				args = append(args, "--updated")
+			}
+			if installed || opts.Installed {
+				args = append(args, "--installed")
+			}
+			if platform.Launch(next, args...) == nil {
+				return
+			}
+		}
+		gui.Run(opts)
 		return
 	}
 	var err error
@@ -51,6 +74,8 @@ func main() {
 		err = cmdToken(os.Args[2:])
 	case "version":
 		fmt.Println("leakpok-import", version.Version)
+	case "--uninstall":
+		err = cmdUninstall()
 	default:
 		usage()
 		os.Exit(2)
@@ -64,19 +89,52 @@ func main() {
 	}
 }
 
-// guiArgs : la GUI est lancée sans argument, ou avec seulement --tray et/ou --updated.
-func guiArgs(args []string) (gui, tray, updated bool) {
+// guiArgs : la GUI est lancée sans argument, ou seulement avec ces options :
+//
+//	--tray       démarrage avec Windows : cachée dans la zone de notification ;
+//	--updated    lancée par une mise à jour automatique ;
+//	--restart    relance (langue, installation) : attendre que l'instance précédente se ferme ;
+//	--installed  copie installée qui vient d'être posée.
+//
+// wait : attendre le mutex, l'instance précédente est en train de quitter.
+func guiArgs(args []string) (opts gui.Options, wait, ok bool) {
 	for _, a := range args {
 		switch a {
 		case "--tray":
-			tray = true
+			opts.Hidden = true
 		case "--updated":
-			updated = true
+			opts.Updated, wait = true, true
+		case "--restart":
+			wait = true
+		case "--installed":
+			opts.Installed = true
 		default:
-			return false, false, false
+			return gui.Options{}, false, false
 		}
 	}
-	return true, tray, updated
+	return opts, wait, true
+}
+
+// cmdUninstall : lancé par « Applications installées » de Windows (UninstallString), ou par le
+// bouton des réglages. Ferme l'instance en cours, puis retire l'installation.
+func cmdUninstall() error {
+	cfg, err := config.Load()
+	if err != nil {
+		cfg = &config.Config{}
+	}
+	i18n.Set(i18n.Resolve(cfg.Language))
+	if zenity.Question(i18n.T("Uninstall LeakPok from this computer?\n\nThe hands already sent stay in your LeakPok account."),
+		zenity.Title("LeakPok"), zenity.WarningIcon,
+		zenity.OKLabel(i18n.T("Uninstall")), zenity.CancelLabel(i18n.T("Cancel"))) != nil {
+		return nil // annulé
+	}
+	platform.RequestQuit(15 * time.Second)
+	if err := install.Uninstall(); err != nil {
+		zenity.Error(i18n.T("LeakPok could not be removed completely:\n%v", err), zenity.Title("LeakPok"))
+		return err
+	}
+	zenity.Info(i18n.T("LeakPok was uninstalled."), zenity.Title("LeakPok"))
+	return nil
 }
 
 func usage() {
