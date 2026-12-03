@@ -11,6 +11,9 @@ import (
 const (
 	updateFirstCheck = 2 * time.Minute
 	updateEvery      = 6 * time.Hour
+	// updateRetry : après un échec réseau (PC qui sort de veille, Wi-Fi pas encore connecté au
+	// démarrage), on réessaie bien avant les 6 h habituelles.
+	updateRetry = 15 * time.Minute
 )
 
 // updaterHooks : ce que la boucle de mise à jour demande à l'interface.
@@ -47,39 +50,43 @@ func runUpdater(ctx context.Context, h updaterHooks, checkNow <-chan struct{}) {
 				}
 			}
 		}
-		updateOnce(ctx, h, failed)
-		t.Reset(updateEvery)
+		if updateOnce(ctx, h, failed) {
+			t.Reset(updateEvery)
+		} else {
+			t.Reset(updateRetry)
+		}
 	}
 }
 
-func updateOnce(ctx context.Context, h updaterHooks, failed map[string]bool) {
+// updateOnce : une vérification complète. false = échec réseau, à retenter sous updateRetry.
+func updateOnce(ctx context.Context, h updaterHooks, failed map[string]bool) bool {
 	h.Status("Checking for updates…")
 	info, err := checkLatest(ctx)
 	if err != nil {
-		h.Status("Update check failed: " + err.Error())
-		return
+		h.Status("Could not reach GitHub to check for updates. Retrying in 15 minutes.")
+		return false
 	}
 	cur, _ := parseVersion(version)
 	if !info.Version.newerThan(cur) {
 		h.Status("Up to date (v" + version + ").")
-		return
+		return true
 	}
 	if failed[info.Tag] {
 		h.Status("Version " + info.Version.String() + " could not be verified and was not installed.")
 		h.Manual(info)
-		return
+		return true
 	}
 	if !h.Enabled() || !updatesSupported() || !selfIsReleaseBuild() {
 		h.Status("Version " + info.Version.String() + " is available.")
 		h.Manual(info)
-		return
+		return true
 	}
 
 	staged, err := stagedUpdatePath()
 	if err != nil {
 		h.Status("Update not possible: " + err.Error())
 		h.Manual(info)
-		return
+		return true
 	}
 	h.Status("Downloading version " + info.Version.String() + "…")
 	if err := downloadUpdate(ctx, info, staged); err != nil {
@@ -88,17 +95,17 @@ func updateOnce(ctx context.Context, h updaterHooks, failed map[string]bool) {
 			// Dossier de l'exe non inscriptible (Program Files…) : mise à jour manuelle.
 			h.Status("Version " + info.Version.String() + " is available (cannot update this folder automatically).")
 			h.Manual(info)
-			return
+			return true
 		}
-		h.Status("Update download failed: " + err.Error())
-		return
+		h.Status("Update download failed. Retrying in 15 minutes.")
+		return false
 	}
 	if err := verifyUpdateFile(staged, info.Version); err != nil {
 		os.Remove(staged)
 		failed[info.Tag] = true
 		h.Status("Version " + info.Version.String() + " rejected: " + err.Error())
 		h.Manual(info)
-		return
+		return true
 	}
 
 	// On attend la fin d'un éventuel envoi : relancer l'agent au milieu d'un upload le couperait.
@@ -108,7 +115,7 @@ func updateOnce(ctx context.Context, h updaterHooks, failed map[string]bool) {
 			select {
 			case <-ctx.Done():
 				os.Remove(staged)
-				return
+				return true
 			case <-time.After(30 * time.Second):
 			}
 		}
@@ -121,7 +128,7 @@ func updateOnce(ctx context.Context, h updaterHooks, failed map[string]bool) {
 			h.Status("Update failed: " + err.Error())
 			h.Manual(info)
 		}
-		return
+		return true
 	}
 }
 
