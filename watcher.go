@@ -1,8 +1,9 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"io/fs"
-	"path/filepath"
 	"time"
 )
 
@@ -13,32 +14,58 @@ import (
 const (
 	watchInterval = time.Minute
 	sendEvery     = 10 * time.Minute
+	// idleBefore : sans nouvelle main depuis ce délai, le joueur ne joue pas. C'est seulement
+	// alors que la vérification complète hebdomadaire se lance, jamais en pleine session.
+	idleBefore = 30 * time.Minute
 )
 
-// latestActivity : mtime le plus récent parmi les fichiers de HH des dossiers donnés.
-// Zéro s'il n'y a aucun fichier. Parcours léger (pas de hash) — appelable chaque minute.
-func latestActivity(folders []Folder) time.Time {
-	var latest time.Time
+var errFound = errors.New("found")
+
+// hasActivity : un fichier de HH modifié ou créé depuis since, selon les mêmes règles que
+// l'envoi incrémental (dossiers froids ignorés, fichiers récents relus directement). S'arrête au
+// premier trouvé.
+func hasActivity(folders []Folder, since, now time.Time) bool {
 	for _, f := range folders {
-		filepath.WalkDir(f.Path, func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !isHandHistory(d.Name()) {
-				return nil
-			}
-			if info, err := d.Info(); err == nil && info.ModTime().After(latest) {
-				latest = info.ModTime()
-			}
-			return nil
+		err := walkHH(context.Background(), f.Path, false, since, now, func(string, fs.FileInfo) error {
+			return errFound
 		})
+		if err == errFound {
+			return true
+		}
 	}
-	return latest
+	return false
 }
 
-// watchSessions tourne en fond tant que l'app est ouverte et appelle send(latest) au plus une
-// fois par sendEvery, seulement s'il y a de l'activité postérieure au dernier envoi réussi OU
-// un dossier qui n'a jamais été couvert par un envoi réussi (dossier ajouté, room installée
-// après coup, autodetect tardif : fichiers anciens que le critère de date ignorerait).
-// stop : fermer le canal pour arrêter proprement.
-func watchSessions(getFolders func() []Folder, getLastSend func() time.Time, getSentFolders func() []string, send func(time.Time), stop <-chan struct{}) {
+// watchHooks : ce que la boucle d'envoi périodique lit et déclenche.
+type watchHooks struct {
+	Folders       func() []Folder
+	LastSend      func() time.Time
+	LastFullCheck func() time.Time
+	SentFolders   func() []string
+	Send          func(full bool)
+}
+
+// watchDecision : que faire à ce tick ? send : lancer un envoi ; full : vérification complète.
+// Un dossier jamais couvert, ou aucun envoi réussi : envoi (runSend vérifie alors tout lui-même).
+// De l'activité depuis le dernier envoi : envoi incrémental. Rien de neuf, vérification complète
+// due et joueur inactif : vérification complète.
+func watchDecision(h watchHooks, now time.Time) (send, full bool) {
+	folders := h.Folders()
+	last := h.LastSend()
+	if last.IsZero() || hasNewFolder(folders, h.SentFolders()) {
+		return true, false
+	}
+	if hasActivity(folders, last, now) {
+		return true, false
+	}
+	if now.Sub(h.LastFullCheck()) > fullCheckEvery && !hasActivity(folders, now.Add(-idleBefore), now) {
+		return true, true
+	}
+	return false, false
+}
+
+// watchSessions tourne en fond tant que l'app est ouverte. stop : fermer le canal pour arrêter.
+func watchSessions(h watchHooks, stop <-chan struct{}) {
 	ticker := time.NewTicker(watchInterval)
 	defer ticker.Stop()
 
@@ -48,17 +75,14 @@ func watchSessions(getFolders func() []Folder, getLastSend func() time.Time, get
 		case <-stop:
 			return
 		case <-ticker.C:
-			folders := getFolders()
-			latest := latestActivity(folders)
-			recent := !latest.IsZero() && latest.After(getLastSend())
-			if !recent && !hasNewFolder(folders, getSentFolders()) {
-				continue // rien de nouveau depuis le dernier envoi réussi
-			}
 			if time.Since(lastAttempt) < sendEvery {
-				continue
+				continue // pas de parcours inutile entre deux envois possibles
 			}
-			lastAttempt = time.Now()
-			send(latest)
+			now := time.Now()
+			if send, full := watchDecision(h, now); send {
+				lastAttempt = now
+				h.Send(full)
+			}
 		}
 	}
 }

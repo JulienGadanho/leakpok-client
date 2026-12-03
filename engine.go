@@ -25,12 +25,14 @@ type Progress struct {
 	ChunkDone func(i, n, received int, err error)
 }
 
-// SendResult : bilan d'un envoi complet.
+// SendResult : bilan d'un envoi.
 type SendResult struct {
+	Full           bool // vérification complète (sinon : seuls les fichiers récents ont été lus)
 	Scanned        int
 	Missing        int
 	Received       int
 	RejectedChunks int
+	Skipped        int // modifiés pendant l'envoi : repartiront au suivant
 	UnknownPseudos []struct{ Room, Pseudo string }
 }
 
@@ -40,9 +42,27 @@ func (p Progress) stage(msg string) {
 	}
 }
 
-// runSend exécute la séquence complète : détection, scan, manifeste, chunks, uploads.
-// Mutations : met à jour cfg.Folders et cfg.LastSend (au caller de sauver la config).
-func runSend(ctx context.Context, cfg *Config, prog Progress) (*SendResult, error) {
+// fullCheckEvery : période de la vérification complète, filet de sécurité de l'incrémental
+// (fichier déplacé sur le même disque, horloge modifiée, données perdues côté serveur). Elle est
+// lancée par l'envoi périodique quand le joueur ne joue pas (watcher.go), pas en pleine session.
+const fullCheckEvery = 7 * 24 * time.Hour
+
+// needsFullCheck : tout vérifier quand on le demande (« Send now », CLI, envoi hebdomadaire), au
+// premier envoi, ou après un changement de token (remise à zéro de LastSend et LastFullCheck).
+func needsFullCheck(cfg *Config, force bool) bool {
+	if force {
+		return true
+	}
+	_, err1 := time.Parse(time.RFC3339, cfg.LastSend)
+	_, err2 := time.Parse(time.RFC3339, cfg.LastFullCheck)
+	return err1 != nil || err2 != nil
+}
+
+// runSend exécute la séquence : détection, scan, manifeste, chunks, uploads.
+// force : tout vérifier ; sinon, seuls les fichiers modifiés ou créés depuis le dernier envoi
+// réussi sont lus (cf. scan.go), sauf quand needsFullCheck l'impose. Un dossier jamais couvert par un envoi réussi est toujours vérifié
+// en entier. Mutations : cfg.LastSend, cfg.LastFullCheck, cfg.SentFolders (au caller de sauver).
+func runSend(ctx context.Context, cfg *Config, prog Progress, force bool) (*SendResult, error) {
 	if !validToken(cfg.Token) {
 		return nil, errors.New("no upload token configured")
 	}
@@ -57,15 +77,26 @@ func runSend(ctx context.Context, cfg *Config, prog Progress) (*SendResult, erro
 	// minutes, souvent en jouant) avait un mtime antérieur à LastSend et n'était plus jamais
 	// renvoyé par l'envoi périodique tant qu'il ne bougeait pas de nouveau.
 	started := time.Now()
+	full := needsFullCheck(cfg, force)
+	last, _ := time.Parse(time.RFC3339, cfg.LastSend)
+	plan := scanPlan{
+		full:  func(f Folder) bool { return full || !folderSent(f, cfg.SentFolders) },
+		since: last.Add(-watermarkMargin),
+		now:   started,
+	}
 
-	prog.stage("Scanning folders…")
-	files, err := scanFolders(ctx, folders, prog.Scan)
+	if full {
+		prog.stage("Checking all files…")
+	} else {
+		prog.stage("Looking for new hands…")
+	}
+	files, err := scanFolders(ctx, folders, plan, prog.Scan)
 	if err != nil {
 		return nil, err
 	}
-	res := &SendResult{Scanned: len(files)}
+	res := &SendResult{Full: full, Scanned: len(files)}
 	if len(files) == 0 {
-		markSent(cfg, folders, started)
+		markSent(cfg, folders, started, full)
 		return res, nil
 	}
 
@@ -84,10 +115,11 @@ func runSend(ctx context.Context, cfg *Config, prog Progress) (*SendResult, erro
 	if len(missing) > 0 {
 		prog.stage(fmt.Sprintf("Compressing %d files…", len(missing)))
 		scratch := filepath.Join(os.TempDir(), "leakpok-import")
-		chunks, err := buildChunks(ctx, missing, scratch, prog.Zip)
+		chunks, skipped, err := buildChunks(ctx, missing, scratch, prog.Zip)
 		if err != nil {
 			return nil, err
 		}
+		res.Skipped = skipped
 		defer cleanupChunks(chunks)
 
 		for i, ch := range chunks {
@@ -121,14 +153,18 @@ func runSend(ctx context.Context, cfg *Config, prog Progress) (*SendResult, erro
 	// cfg.Folders n'est PAS réécrit : il ne contient que les dossiers ajoutés manuellement.
 	// Les dossiers auto-détectés se recalculent à chaque run — les figer dans la config
 	// transformerait de l'autodetect en manuel et polluerait la liste éditable de la GUI.
-	markSent(cfg, folders, started)
+	markSent(cfg, folders, started, full)
 	return res, nil
 }
 
-// markSent : envoi complet réussi. LastSend = début du scan ; SentFolders = dossiers couverts,
-// pour que l'envoi périodique repère un dossier apparu depuis (cf. hasNewFolder).
-func markSent(cfg *Config, folders []Folder, started time.Time) {
+// markSent : envoi réussi. LastSend = début du scan (repère de l'incrémental suivant) ;
+// SentFolders = dossiers couverts, pour que l'envoi périodique repère un dossier apparu depuis
+// (cf. hasNewFolder) ; LastFullCheck si tout a été vérifié.
+func markSent(cfg *Config, folders []Folder, started time.Time, full bool) {
 	cfg.LastSend = started.Format(time.RFC3339)
+	if full {
+		cfg.LastFullCheck = cfg.LastSend
+	}
 	// Nouvelle tranche (pas de réemploi du tableau) : le watcher la lit depuis sa goroutine.
 	sent := make([]string, 0, len(folders))
 	for _, f := range folders {
@@ -143,14 +179,16 @@ func markSent(cfg *Config, folders []Folder, started time.Time) {
 // qui ne regarde que l'activité récente, ne les aurait jamais envoyés.
 func hasNewFolder(folders []Folder, sent []string) bool {
 	for _, f := range folders {
-		known := false
-		for _, p := range sent {
-			if strings.EqualFold(p, f.Path) {
-				known = true
-				break
-			}
+		if !folderSent(f, sent) {
+			return true
 		}
-		if !known {
+	}
+	return false
+}
+
+func folderSent(f Folder, sent []string) bool {
+	for _, p := range sent {
+		if strings.EqualFold(p, f.Path) {
 			return true
 		}
 	}

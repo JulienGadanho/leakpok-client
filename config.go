@@ -49,10 +49,13 @@ type Folder struct {
 }
 
 type Config struct {
-	Token    string   `json:"token"`
-	BaseURL  string   `json:"base_url"`
-	Folders  []Folder `json:"folders"`
-	LastSend string   `json:"last_send,omitempty"`
+	Token   string   `json:"token"`
+	BaseURL string   `json:"base_url"`
+	Folders []Folder `json:"folders"`
+	// LastSend : début du dernier envoi réussi. Repère de l'envoi incrémental (scan.go).
+	LastSend string `json:"last_send,omitempty"`
+	// LastFullCheck : début de la dernière vérification complète réussie (engine.go).
+	LastFullCheck string `json:"last_full_check,omitempty"`
 	// AutostartConfigured : l'autostart Windows a déjà été activé une fois (défaut produit).
 	// Ne sert qu'à ne PAS le réactiver si l'utilisateur l'a décoché ensuite.
 	AutostartConfigured bool `json:"autostart_configured,omitempty"`
@@ -68,6 +71,15 @@ type Config struct {
 	// DisableAutoUpdate : l'utilisateur a décoché « Install updates automatically ». Par défaut
 	// (false) les mises à jour vérifiées s'installent seules.
 	DisableAutoUpdate bool `json:"disable_auto_update,omitempty"`
+}
+
+// setToken : un autre token peut viser un autre compte ou un autre format. Ce qui a été envoyé
+// avec l'ancien ne vaut rien pour lui : l'envoi suivant vérifie tout.
+func (c *Config) setToken(t string) {
+	if t != c.Token {
+		c.LastSend, c.LastFullCheck, c.SentFolders = "", "", nil
+	}
+	c.Token = t
 }
 
 func (c *Config) isExcluded(path string) bool {

@@ -18,6 +18,7 @@ Only `.txt` and `.xml` files (hand histories and tournament summaries), in:
 | Winamax (2025+ client) | `%APPDATA%\winamax\documents\accounts\<screen name>\history` |
 | Winamax (AIR client) | `%APPDATA%\wam.*\Local Store\documents\accounts\<screen name>\history` |
 | PokerStars | `%LOCALAPPDATA%\PokerStars[.FR/.EU]\HandHistory\<screen name>` |
+| PokerStars (tournament summaries) | `%LOCALAPPDATA%\PokerStars[.FR/.EU]\TournSummary\<screen name>` |
 | Betclic (legacy client) | `%LOCALAPPDATA%\Betclic Poker.fr\data\<screen name>\History` |
 | Pokstats | `%APPDATA%\Pokstats\HandHistory` |
 
@@ -28,8 +29,13 @@ not come back. The full table is in [`detect.go`](detect.go).
 
 - When you paste your token, the agent has the server check it (`GET /api/hh/whoami`), which
   replies with the account it is linked to (format and email, shown in the Settings tab).
-- Right after that, and whenever you add a folder: a full upload. Then every 10 minutes, **if a
-  file has changed** since the last successful upload. The « Send now » button forces an upload.
+- Right after that, and whenever you add a folder: a full check of every file. The « Send new
+  hands » button also checks everything.
+- Then every 10 minutes, **if a file has changed** since the last successful upload, and only the
+  files modified or created since then are read: a few files during a session, not the whole
+  history. Folders where no file was created for 7 days are not even listed. Once a week, when
+  you are not playing, a full check catches anything this could miss (for example a file moved
+  from another folder on the same disk, which keeps its old dates).
 - The agent first announces the SHA-1 fingerprint of each file (`POST /api/hh/manifest`). The
   server replies with the ones it is missing, and only those are sent, as zips
   (`POST /api/hh/upload`).

@@ -24,7 +24,7 @@ func TestHasNewFolder(t *testing.T) {
 func TestMarkSentUsesScanStart(t *testing.T) {
 	cfg := &Config{}
 	start := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
-	markSent(cfg, []Folder{{Path: "a"}, {Path: "b"}}, start)
+	markSent(cfg, []Folder{{Path: "a"}, {Path: "b"}}, start, false)
 	if cfg.LastSend != start.Format(time.RFC3339) {
 		t.Fatalf("LastSend = %q, attendu le début du scan", cfg.LastSend)
 	}

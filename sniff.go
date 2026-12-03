@@ -27,6 +27,8 @@ var roomSignatures = []struct {
 	{room: "winamax", needle: "Winamax Poker - ", window: 500},
 	{room: "betclic", needle: "Site: Betclic", window: 600},
 	{room: "pokerstars", needle: "PokerStars Hand ", window: 200},
+	// Récapitulatif de tournoi PokerStars (dossier TournSummary) : « PokerStars Tournament #… ».
+	{room: "pokerstars", needle: "PokerStars Tournament #", window: 200},
 	{room: "partygaming", needle: "Hand History for Game", window: 400},
 	{room: "ipoker", needle: "sessioncode=", window: 400, extra: "Holdem", extraWindow: 1200},
 	{room: "unibet", needle: "Unibet Hand #", window: 200},
@@ -50,9 +52,17 @@ func sniffRoom(path string) string {
 	if n == 0 && err != nil {
 		return ""
 	}
+	return sniffBytes(buf[:n])
+}
+
+// sniffBytes : même détection sur des octets déjà lus (instantané d'un fichier en cours d'écriture).
+func sniffBytes(b []byte) string {
+	if len(b) > sniffHead {
+		b = b[:sniffHead]
+	}
 	// Le BOM UTF-8 de PokerStars décale tout le contenu : on l'écarte avant de mesurer les
 	// fenêtres, sinon la signature tombe hors de la fenêtre des 200 premiers octets.
-	head := strings.TrimPrefix(string(buf[:n]), string([]byte{0xEF, 0xBB, 0xBF}))
+	head := strings.TrimPrefix(string(b), string([]byte{0xEF, 0xBB, 0xBF}))
 
 	for _, sig := range roomSignatures {
 		if !containsWithin(head, sig.needle, sig.window) {

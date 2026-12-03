@@ -152,15 +152,22 @@ func runGUI(startHidden, justUpdated bool) {
 	// tournait. Sans ça la demande était perdue, et l'utilisateur devait relancer à la main —
 	// c'est le « j'ai dû relancer plusieurs fois » des retours bêta.
 	var rerun atomic.Bool
+	// rerunFull : la relance doit tout vérifier (au moins une des demandes le voulait).
+	var rerunFull atomic.Bool
 
-	var doSend func()
-	doSend = func() {
+	// doSend : full = tout vérifier (bouton, menu du tray, token validé, dossier ajouté) ; sinon
+	// envoi incrémental (envoi périodique), qui ne lit que les fichiers récents.
+	var doSend func(full bool)
+	doSend = func(full bool) {
 		if !validToken(cfg.Token) {
 			tokenDialog()
 			return
 		}
 		if !sending.CompareAndSwap(false, true) {
 			rerun.Store(true) // un envoi tourne déjà : on repassera juste après
+			if full {
+				rerunFull.Store(true)
+			}
 			return
 		}
 		sendBtn.Disable()
@@ -218,7 +225,7 @@ func runGUI(startHidden, justUpdated bool) {
 						}
 					})
 				},
-			})
+			}, full)
 
 			fyne.Do(func() {
 				// Libéré ICI (thread UI) et non dans un defer de la goroutine : fyne.Do est
@@ -226,7 +233,7 @@ func runGUI(startHidden, justUpdated bool) {
 				sending.Store(false)
 				defer func() {
 					if rerun.Swap(false) && validToken(cfg.Token) && !errors.Is(err, context.Canceled) {
-						doSend()
+						doSend(rerunFull.Swap(false))
 					}
 				}()
 				busy.Hide()
@@ -241,7 +248,7 @@ func runGUI(startHidden, justUpdated bool) {
 					status.SetText("Upload interrupted.")
 					if errors.Is(err, ErrUnauthorized) {
 						// Token révoqué : on le purge et on repropose la saisie.
-						cfg.Token = ""
+						cfg.setToken("")
 						cfg.Account = ""
 						saveConfig(cfg)
 						refreshTokenState()
@@ -272,7 +279,7 @@ func runGUI(startHidden, justUpdated bool) {
 			})
 		}()
 	}
-	sendBtn = widget.NewButtonWithIcon("Send new hands", theme.UploadIcon(), doSend)
+	sendBtn = widget.NewButtonWithIcon("Send new hands", theme.UploadIcon(), func() { doSend(true) })
 	sendBtn.Importance = widget.HighImportance
 
 	// VScroll : le bilan de fin (pseudos inconnus, chunks rejetés) peut être long — sans
@@ -327,7 +334,7 @@ func runGUI(startHidden, justUpdated bool) {
 	// est relancé à la fin (rerun).
 	sendNow := func() {
 		if validToken(cfg.Token) && folderCount > 0 {
-			doSend()
+			doSend(true)
 		}
 	}
 
@@ -520,7 +527,7 @@ func runGUI(startHidden, justUpdated bool) {
 			who, err := NewClient(cfg.BaseURL, t).CheckToken()
 			fyne.Do(func() {
 				save := func() bool {
-					cfg.Token = t
+					cfg.setToken(t)
 					cfg.Account = who.Describe()
 					if errSave := saveConfig(cfg); errSave != nil {
 						dialog.ShowError(errSave, w)
@@ -689,7 +696,7 @@ func runGUI(startHidden, justUpdated bool) {
 			fyne.NewMenuItem("Open", showWindow),
 			fyne.NewMenuItem("Send now", func() {
 				showWindow()
-				doSend()
+				doSend(true)
 			}),
 		) // Fyne ajoute lui-même l'entrée « Quitter »
 		desk.SetSystemTrayMenu(trayMenu)
@@ -710,26 +717,27 @@ func runGUI(startHidden, justUpdated bool) {
 	// ── Envoi automatique : toutes les 10 min s'il y a de nouvelles mains ───────────────────
 	stopWatch := make(chan struct{})
 	defer close(stopWatch)
-	go watchSessions(
-		func() []Folder { return mergeFolders(detectFolders(), cfg.Folders, cfg.Excluded) },
-		func() time.Time {
-			t, err := time.Parse(time.RFC3339, cfg.LastSend)
-			if err != nil {
-				return time.Time{} // jamais envoyé : toute activité comptera
-			}
-			return t
-		},
-		func() []string { return cfg.SentFolders },
-		func(time.Time) {
+	parseTime := func(s string) time.Time {
+		t, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			return time.Time{} // jamais : toute activité comptera, la vérification complète est due
+		}
+		return t
+	}
+	go watchSessions(watchHooks{
+		Folders:       func() []Folder { return mergeFolders(detectFolders(), cfg.Folders, cfg.Excluded) },
+		LastSend:      func() time.Time { return parseTime(cfg.LastSend) },
+		LastFullCheck: func() time.Time { return parseTime(cfg.LastFullCheck) },
+		SentFolders:   func() []string { return cfg.SentFolders },
+		Send: func(full bool) {
 			// Pas de notification système : en pleine session, une toast toutes les 10 min
 			// gênerait le jeu. Le statut de la fenêtre suffit.
 			if !validToken(cfg.Token) {
 				return
 			}
-			fyne.Do(doSend)
+			fyne.Do(func() { doSend(full) })
 		},
-		stopWatch,
-	)
+	}, stopWatch)
 
 	updCtx, stopUpdater := context.WithCancel(context.Background())
 	defer stopUpdater()
@@ -802,18 +810,26 @@ func lastSendText(cfg *Config) string {
 
 func doneText(res *SendResult) string {
 	switch {
-	case res.Scanned == 0:
+	case res.Scanned == 0 && res.Full:
 		return "No hand history file found."
+	case res.Scanned == 0:
+		return "No new hands since the last upload."
 	case res.Missing == 0:
 		return "Nothing new — everything is already on the server."
 	default:
-		return fmt.Sprintf("Upload complete: %d files received.", res.Received)
+		return fmt.Sprintf("Upload complete: %d new files sent.", res.Received)
 	}
 }
 
 func summaryText(res *SendResult) string {
-	s := fmt.Sprintf("%d files scanned, %d new, %d received.\n",
-		res.Scanned, res.Missing, res.Received)
+	scope := "Recent files checked"
+	if res.Full {
+		scope = "Full check: files checked"
+	}
+	s := fmt.Sprintf("%s: %d, new: %d, received: %d.\n", scope, res.Scanned, res.Missing, res.Received)
+	if res.Skipped > 0 {
+		s += fmt.Sprintf("%d file(s) changed during the upload: they will be sent next time.\n", res.Skipped)
+	}
 	if res.RejectedChunks > 0 {
 		s += fmt.Sprintf("Warning: %d chunk(s) permanently rejected.\n", res.RejectedChunks)
 	}
