@@ -46,7 +46,7 @@ jobs:
         run: |
           grep -q "\"FileVersion\": *\"$V\"" versioninfo.json || { echo "versioninfo.json != $V"; exit 1; }
           grep -q "\"ProductVersion\": *\"$V\"" versioninfo.json || { echo "versioninfo.json != $V"; exit 1; }
-          grep -q "^const version = \"$V\"" main.go || { echo "main.go != $V"; exit 1; }
+          grep -q "^const Version = \"$V\"" internal/version/version.go || { echo "internal/version/version.go != $V"; exit 1; }
 
       - name: Ressources Windows (métadonnées + icône)
         run: |
@@ -92,7 +92,7 @@ jobs:
           "SHA-256   : $h"
           $h | Out-File -FilePath leakpok-agent.exe.sha256 -Encoding ascii -NoNewline
 
-      # Les contrôles de l'auto-update (update.go) sont rejoués sur l'exe signé : une release que les
+      # Les contrôles de l'auto-update (internal/update) sont rejoués sur l'exe signé : une release que les
       # agents installés refuseraient n'est pas publiée.
       - name: Acceptée par l'auto-update
         env:

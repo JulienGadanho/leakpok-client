@@ -15,24 +15,30 @@ import (
 	"os"
 	"strings"
 	"time"
-)
 
-const version = "1.0.8"
+	"github.com/JulienGadanho/leakpok-client/internal/api"
+	"github.com/JulienGadanho/leakpok-client/internal/config"
+	"github.com/JulienGadanho/leakpok-client/internal/gui"
+	"github.com/JulienGadanho/leakpok-client/internal/hh"
+	"github.com/JulienGadanho/leakpok-client/internal/platform"
+	"github.com/JulienGadanho/leakpok-client/internal/upload"
+	"github.com/JulienGadanho/leakpok-client/internal/version"
+)
 
 func main() {
 	// Sans argument (double-clic) : la fenêtre. --tray (autostart Windows) : GUI cachée dans la
 	// zone de notification. --updated : lancé par une mise à jour automatique, pendant que
 	// l'ancienne version se termine (on attend qu'elle libère le mutex). Les sous-commandes gardent
 	// la CLI (non soumise au mutex).
-	if gui, tray, updated := guiArgs(os.Args[1:]); gui {
+	if isGUI, tray, updated := guiArgs(os.Args[1:]); isGUI {
 		var wait time.Duration
 		if updated {
 			wait = 30 * time.Second
 		}
-		if !acquireSingleInstance(wait) {
+		if !platform.AcquireSingleInstance(wait) {
 			return // une instance tourne déjà (message affiché côté Windows)
 		}
-		runGUI(tray, updated)
+		gui.Run(tray, updated)
 		return
 	}
 	var err error
@@ -44,14 +50,14 @@ func main() {
 	case "token":
 		err = cmdToken(os.Args[2:])
 	case "version":
-		fmt.Println("leakpok-import", version)
+		fmt.Println("leakpok-import", version.Version)
 	default:
 		usage()
 		os.Exit(2)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
-		if errors.Is(err, ErrUnauthorized) {
+		if errors.Is(err, api.ErrUnauthorized) {
 			fmt.Fprintln(os.Stderr, "Generate a new token on leakpok.com/profile (Desktop import), then run: leakpok-import token <lfu_…>")
 		}
 		os.Exit(1)
@@ -74,7 +80,7 @@ func guiArgs(args []string) (gui, tray, updated bool) {
 }
 
 func usage() {
-	fmt.Println(`leakpok-import ` + version + ` — send your hand histories to LeakPok
+	fmt.Println(`leakpok-import ` + version.Version + ` — send your hand histories to LeakPok
 
 Usage:
   leakpok-import send           scan and upload new hands
@@ -90,36 +96,36 @@ func cmdToken(args []string) error {
 		return errors.New("usage: leakpok-import token <lfu_…>")
 	}
 	t := strings.TrimSpace(args[0])
-	if !validToken(t) {
+	if !config.ValidToken(t) {
 		return errors.New("unexpected format: an upload token starts with lfu_")
 	}
-	cfg, err := loadConfig()
+	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
 	// Validation par le serveur avant enregistrement (cf. CheckToken) : un token mal collé doit
 	// échouer ici, pas au milieu du premier envoi.
-	who, err := NewClient(cfg.BaseURL, t).CheckToken()
+	who, err := api.NewClient(cfg.BaseURL, t).CheckToken()
 	switch {
-	case errors.Is(err, ErrUnauthorized):
+	case errors.Is(err, api.ErrUnauthorized):
 		return errors.New("token rejected by the server (mis-copied, or revoked)")
-	case errors.Is(err, ErrSubscriptionInactive):
+	case errors.Is(err, api.ErrSubscriptionInactive):
 		return errors.New("token valid, but the subscription for its format is not active")
 	case err != nil:
 		fmt.Println("⚠ Token not verified (server unreachable) — saved anyway.")
 	case who != nil:
 		fmt.Println("Token verified — linked to", who.Describe())
 	}
-	cfg.setToken(t)
-	if err := saveConfig(cfg); err != nil {
+	cfg.SetToken(t)
+	if err := config.Save(cfg); err != nil {
 		return err
 	}
-	fmt.Println("Token saved:", maskToken(t))
+	fmt.Println("Token saved:", config.MaskToken(t))
 	return nil
 }
 
 func cmdDetect() error {
-	folders := detectFolders()
+	folders := hh.Detect()
 	if len(folders) == 0 {
 		fmt.Println("No hand history folder detected (Winamax, PokerStars).")
 		fmt.Println("Add one manually in the config file:", mustConfigPath())
@@ -132,11 +138,11 @@ func cmdDetect() error {
 }
 
 func cmdSend() error {
-	cfg, err := loadConfig()
+	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
-	res, err := runSend(context.Background(), cfg, Progress{
+	res, err := upload.Run(context.Background(), cfg, upload.Progress{
 		Stage: func(msg string) { fmt.Println(msg) },
 		Chunk: func(i, n int) { fmt.Printf("Uploading chunk %d/%d… ", i, n) },
 		ChunkDone: func(i, n, received int, err error) {
@@ -161,81 +167,14 @@ func cmdSend() error {
 			fmt.Printf("  - %s (%s)\n", p.Pseudo, p.Room)
 		}
 	}
-	if err := saveConfig(cfg); err != nil {
+	if err := config.Save(cfg); err != nil {
 		fmt.Fprintln(os.Stderr, "(config not saved:", err, ")")
 	}
 	return nil
 }
 
-// mergeFolders : autodetect + manuels, dédupliqués par chemin (les manuels priment sur la room).
-// Les chemins exclus par l'utilisateur (dossier auto « supprimé ») sont écartés — sans quoi ils
-// reviendraient à chaque scan.
-func mergeFolders(auto, manual []Folder, excluded ...[]string) []Folder {
-	isExcl := func(p string) bool {
-		for _, list := range excluded {
-			for _, e := range list {
-				if strings.EqualFold(e, p) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	byPath := map[string]Folder{}
-	for _, f := range auto {
-		if isExcl(f.Path) {
-			continue
-		}
-		byPath[strings.ToLower(f.Path)] = f
-	}
-	for _, f := range manual {
-		if st, err := os.Stat(f.Path); err == nil && st.IsDir() {
-			byPath[strings.ToLower(f.Path)] = f
-		}
-	}
-	out := make([]Folder, 0, len(byPath))
-	for _, f := range byPath {
-		out = append(out, f)
-	}
-	return out
-}
-
-// pseudosFromFolders : candidats dont le pseudo est porté par le chemin (source "path").
-// Les pseudos "parsed" (iPoker/Party) viendront avec le support de ces rooms.
-func pseudosFromFolders(folders []Folder) []manifestPseudo {
-	seen := map[string]bool{}
-	var out []manifestPseudo
-	for _, f := range folders {
-		if f.Pseudo == "" {
-			continue
-		}
-		key := f.Room + "\x00" + f.Pseudo
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		out = append(out, manifestPseudo{Room: f.Room, Pseudo: f.Pseudo, Source: "path"})
-	}
-	return out
-}
-
-// indexMissing : retrouve les fichiers scannés dont le sha1 est réclamé par le serveur.
-func indexMissing(files []ScannedFile, missing []string) []ScannedFile {
-	want := make(map[string]bool, len(missing))
-	for _, s := range missing {
-		want[strings.ToLower(s)] = true
-	}
-	var out []ScannedFile
-	for _, f := range files {
-		if want[f.Sha1] {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
 func mustConfigPath() string {
-	p, err := configPath()
+	p, err := config.Path()
 	if err != nil {
 		return "(not found)"
 	}
