@@ -5,6 +5,8 @@ package platform
 import (
 	"time"
 
+	"github.com/JulienGadanho/leakpok-client/internal/i18n"
+
 	"golang.org/x/sys/windows"
 )
 
@@ -39,8 +41,8 @@ func AcquireSingleInstance(wait time.Duration) (ok bool) {
 		time.Sleep(500 * time.Millisecond)
 	}
 	title, _ := windows.UTF16PtrFromString("LeakPok")
-	msg, _ := windows.UTF16PtrFromString(
-		"LeakPok is already running.\n\nLook in the notification area (next to the clock) — the spade icon opens the window.")
+	msg, _ := windows.UTF16PtrFromString(i18n.T(
+		"LeakPok is already running.\n\nLook in the notification area (next to the clock) — the spade icon opens the window."))
 	windows.MessageBox(0, msg, title, windows.MB_OK|windows.MB_ICONINFORMATION)
 	return false
 }

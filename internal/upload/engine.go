@@ -3,11 +3,12 @@ package upload
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/JulienGadanho/leakpok-client/internal/i18n"
 
 	"github.com/JulienGadanho/leakpok-client/internal/api"
 	"github.com/JulienGadanho/leakpok-client/internal/config"
@@ -90,9 +91,9 @@ func Run(ctx context.Context, cfg *config.Config, prog Progress, force bool) (*S
 	}
 
 	if full {
-		prog.stage("Checking all files…")
+		prog.stage(i18n.T("Checking all files…"))
 	} else {
-		prog.stage("Looking for new hands…")
+		prog.stage(i18n.T("Looking for new hands…"))
 	}
 	files, err := hh.Scan(ctx, folders, plan, prog.Scan)
 	if err != nil {
@@ -105,7 +106,7 @@ func Run(ctx context.Context, cfg *config.Config, prog Progress, force bool) (*S
 	}
 
 	client := api.NewClient(cfg.BaseURL, cfg.Token)
-	prog.stage("Manifest…")
+	prog.stage(i18n.T("Comparing with the server…"))
 	man, err := client.Manifest(files, pseudosFromFolders(folders))
 	if err != nil {
 		return nil, err
@@ -117,7 +118,7 @@ func Run(ctx context.Context, cfg *config.Config, prog Progress, force bool) (*S
 	res.Missing = len(missing)
 
 	if len(missing) > 0 {
-		prog.stage(fmt.Sprintf("Compressing %d files…", len(missing)))
+		prog.stage(i18n.T("Compressing %d files…", len(missing)))
 		scratch := filepath.Join(os.TempDir(), "leakpok-import")
 		chunks, skipped, err := hh.BuildChunks(ctx, missing, scratch, prog.Zip)
 		if err != nil {

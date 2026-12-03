@@ -71,6 +71,8 @@ type Config struct {
 	// DisableAutoUpdate : l'utilisateur a décoché « Install updates automatically ». Par défaut
 	// (false) les mises à jour vérifiées s'installent seules.
 	DisableAutoUpdate bool `json:"disable_auto_update,omitempty"`
+	// Language : langue choisie dans les réglages ("en", "fr", "es"). Vide : celle de Windows.
+	Language string `json:"language,omitempty"`
 }
 
 // SetToken : un autre token peut viser un autre compte ou un autre format. Ce qui a été envoyé

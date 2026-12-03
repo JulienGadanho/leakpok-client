@@ -7,6 +7,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/JulienGadanho/leakpok-client/internal/i18n"
+
 	"github.com/JulienGadanho/leakpok-client/internal/version"
 )
 
@@ -62,50 +64,50 @@ func Run(ctx context.Context, h Hooks, checkNow <-chan struct{}) {
 
 // updateOnce : une vérification complète. false = échec réseau, à retenter sous updateRetry.
 func updateOnce(ctx context.Context, h Hooks, failed map[string]bool) bool {
-	h.Status("Checking for updates…")
+	h.Status(i18n.T("Checking for updates…"))
 	info, err := checkLatest(ctx)
 	if err != nil {
-		h.Status("Could not reach GitHub to check for updates. Retrying in 15 minutes.")
+		h.Status(i18n.T("Could not reach GitHub to check for updates. Retrying in 15 minutes."))
 		return false
 	}
 	cur, _ := parseVersion(version.Version)
 	if !info.Version.newerThan(cur) {
-		h.Status("Up to date (v" + version.Version + ").")
+		h.Status(i18n.T("Up to date (v%s).", version.Version))
 		return true
 	}
 	if failed[info.Tag] {
-		h.Status("Version " + info.Version.String() + " could not be verified and was not installed.")
+		h.Status(i18n.T("Version %s could not be verified and was not installed.", info.Version.String()))
 		h.Manual(info)
 		return true
 	}
 	if !h.Enabled() || !Supported() || !selfIsReleaseBuild() {
-		h.Status("Version " + info.Version.String() + " is available.")
+		h.Status(i18n.T("Version %s is available.", info.Version.String()))
 		h.Manual(info)
 		return true
 	}
 
 	staged, err := stagedUpdatePath()
 	if err != nil {
-		h.Status("Update not possible: " + err.Error())
+		h.Status(i18n.T("Update not possible: %v", err))
 		h.Manual(info)
 		return true
 	}
-	h.Status("Downloading version " + info.Version.String() + "…")
+	h.Status(i18n.T("Downloading version %s…", info.Version.String()))
 	if err := downloadUpdate(ctx, info, staged); err != nil {
 		var pe *fs.PathError
 		if errors.As(err, &pe) {
 			// Dossier de l'exe non inscriptible (Program Files…) : mise à jour manuelle.
-			h.Status("Version " + info.Version.String() + " is available (cannot update this folder automatically).")
+			h.Status(i18n.T("Version %s is available (cannot update this folder automatically).", info.Version.String()))
 			h.Manual(info)
 			return true
 		}
-		h.Status("Update download failed. Retrying in 15 minutes.")
+		h.Status(i18n.T("Update download failed. Retrying in 15 minutes."))
 		return false
 	}
 	if err := verifyUpdateFile(staged, info.Version); err != nil {
 		os.Remove(staged)
 		failed[info.Tag] = true
-		h.Status("Version " + info.Version.String() + " rejected: " + err.Error())
+		h.Status(i18n.T("Version %s rejected: %v", info.Version.String(), err))
 		h.Manual(info)
 		return true
 	}
@@ -127,7 +129,7 @@ func updateOnce(ctx context.Context, h Hooks, failed map[string]bool) bool {
 		}
 		if err != nil {
 			os.Remove(staged)
-			h.Status("Update failed: " + err.Error())
+			h.Status(i18n.T("Update failed: %v", err))
 			h.Manual(info)
 		}
 		return true

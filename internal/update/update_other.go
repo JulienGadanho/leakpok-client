@@ -20,3 +20,7 @@ func stagedUpdatePath() (string, error) { return "", errUpdateUnsupported }
 func Apply(string, bool) error { return errUpdateUnsupported }
 
 func cleanupUpdateLeftovers() {}
+
+func SelfIsRelease() bool { return false }
+
+func OlderThanSelf(string) bool { return false }
