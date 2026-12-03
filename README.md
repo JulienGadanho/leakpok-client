@@ -21,12 +21,31 @@ Download `leakpok-agent.exe` and open it. On first launch the agent offers to in
   Hands already sent stay in your LeakPok account.
 
 « Run without installing » keeps it where it is. Agents from version 1.0.8 or earlier that update to
-1.0.9 move to this folder by themselves, with the same settings. The installation code is in
+1.1.0 move to this folder by themselves, with the same settings. The installation code is in
 [`internal/install`](internal/install).
 
-The agent then asks for your upload token and shows the hand history folders it found before the
-first upload. It is available in English, French and Spanish, following the Windows display language;
-the language can be changed in the Settings tab.
+The agent then links itself to your LeakPok account and shows the hand history folders it found
+before the first upload. It is available in English, French and Spanish, following the Windows
+display language; the language can be changed in the Settings tab.
+
+## Linking the agent to your account
+
+Click **« Link my account »**. The agent shows a short code such as `BCDF-GHJK` and opens your
+browser on `https://leakpok.com/link?code=BCDF-GHJK`. Sign in on the site, check that the code is the
+same as in the agent, and click **Authorize**. The agent receives its upload token and starts the
+first upload. Nothing is typed into the agent, and the code expires after 10 minutes.
+
+This is the OAuth 2.0 device authorization grant (RFC 8628), with no client secret, since an open source
+agent could not keep one. The browser address is always built from the server address and the
+code checked against its fixed format, never taken from the server's reply. The linking code is in
+[`internal/devicelink`](internal/devicelink) and [`internal/api/device.go`](internal/api/device.go).
+
+Each linked computer is listed on leakpok.com/profile (« Linked devices ») and can be revoked
+there; the agent then shows « Device unlinked » and offers to link again. **Unlink this device** in
+the Settings tab makes the agent forget its token; revoke it on the site too to remove its access.
+
+**I already have a token** (or **Enter a token manually** in Settings) remains as a fallback: paste a
+token generated on leakpok.com/profile, section « Desktop import ».
 
 ## What the agent reads
 
@@ -47,8 +66,10 @@ not come back. The full table is in [`internal/hh/detect.go`](internal/hh/detect
 
 ## What the agent sends, and when
 
-- When you paste your token, the agent has the server check it (`GET /api/hh/whoami`), which
-  replies with the account it is linked to (format and email, shown in the Settings tab).
+- While linking: `POST /api/device/start` with the computer name and the agent version, then
+  `POST /api/device/poll` every few seconds until you authorize or refuse on the site.
+- Once linked (or when you paste a token), the agent asks the server which account it belongs to
+  (`GET /api/hh/whoami`): masked email and format, shown in the Settings tab.
 - Right after that, and whenever you add a folder: a full check of every file. The « Send new
   hands » button also checks everything.
 - Then every 10 minutes, **if a file has changed** since the last successful upload, and only the
@@ -60,7 +81,10 @@ not come back. The full table is in [`internal/hh/detect.go`](internal/hh/detect
   server replies with the ones it is missing, and only those are sent, as zips
   (`POST /api/hh/upload`).
 - Everything goes over HTTPS to `leakpok.com`, authenticated by your upload token (`lfu_…`). The
-  token is stored in `%APPDATA%\LeakPok\config.json` and is never written to a log.
+  token is stored in `%APPDATA%\LeakPok\config.json`, encrypted with Windows DPAPI for your Windows
+  user (field `token_dpapi`): another Windows account, or a copy of the file on another computer,
+  cannot read it. DPAPI does not protect against a program running under your own Windows account;
+  revoking the device on the site does. The token and the linking code are never written to a log.
 
 Nothing else leaves the computer: no telemetry, no other files read, no interaction with the poker
 client. The only other connection is the update check below, which goes to GitHub and sends nothing
@@ -112,9 +136,10 @@ See [BUILD.md](BUILD.md) (in French).
 | `internal/gui` | Fyne window (welcome screens, Upload / Folders / Settings tabs), notification area, brand theme and images |
 | `internal/upload` | Upload sequence shared by the CLI and the GUI, automatic upload every 10 minutes |
 | `internal/hh` | Hand histories on disk: auto-detected folders, folder walk (full or incremental), format detection from the content, zips |
-| `internal/api` | HTTP client: manifest, upload, token check, retries |
+| `internal/api` | HTTP client: device linking, manifest, upload, token check, retries |
+| `internal/devicelink` | « Link my account » polling loop (RFC 8628) and browser address check |
 | `internal/update` | Update check on GitHub releases, download, SHA-256, signature and publisher checks, exe replacement |
-| `internal/config` | `%APPDATA%\LeakPok\config.json`, migrations |
+| `internal/config` | `%APPDATA%\LeakPok\config.json`, server address check, DPAPI token storage, migrations |
 | `internal/install` | Self-installation, shortcuts, Installed apps entry, uninstall |
 | `internal/i18n` | English, French and Spanish texts, Windows language detection |
 | `internal/platform` | Start with Windows (`Run` key), single instance, restart |

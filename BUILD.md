@@ -24,6 +24,17 @@ CGO_ENABLED=1 go build -ldflags "-H=windowsgui -s -w" -o leakpok-agent.exe .
 Smart App Control (Windows 11) peut bloquer `gcc.exe`, non signé. Sur un tel poste, seul le Go
 pur (`CGO_ENABLED=0`) reste utilisable en local ; le build complet passe par la CI.
 
+### Serveur de développement
+
+L'adresse du serveur (`base_url` dans `config.json`) est contrôlée au chargement. Le build normal
+n'accepte que `https://leakpok.com`, plus `http(s)://localhost`, `127.0.0.1` ou `[::1]` avec un port
+quelconque ; toute autre valeur retombe sur `https://leakpok.com`. Pour viser un autre hôte en
+HTTPS (préproduction), construire avec le tag `leakpokdev`, jamais utilisé par la CI de release :
+
+```
+CGO_ENABLED=1 go build -tags leakpokdev -o leakpok-agent-dev.exe .
+```
+
 ---
 
 ## 2. Métadonnées de l'exe
@@ -106,6 +117,7 @@ D'où trois règles :
 ## 7. Checklist de release
 
 - [ ] `versioninfo.json` et `internal/version/version.go` portent le bon numéro, commités
+- [ ] Build de release sans le tag `leakpokdev`
 - [ ] Tag `v<version>` poussé, déploiement approuvé dans l'environnement `release`
 - [ ] Toutes les étapes vertes, release publiée avec l'exe et son `.sha256`
 - [ ] `Statut : Valid` et signataire `O=SecureMyData` dans le log

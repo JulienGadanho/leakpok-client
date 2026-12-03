@@ -15,7 +15,7 @@ import (
 // onboarding : l'accueil d'un utilisateur sans token, en trois écrans.
 //
 //  0. Bienvenue : ce que fait l'app, la langue, l'installation (exe lancé depuis un téléchargement).
-//  1. Token : où le trouver, le coller, le vérifier.
+//  1. Compte : « Relier mon compte » (code confirmé sur le site), ou le token collé à la main.
 //  2. Dossiers : ceux trouvés sur le poste, l'ajout d'un autre, puis le premier envoi.
 //
 // L'installation relance la copie installée, qui reprend à l'écran du token. Tout ce qui touche à
@@ -27,6 +27,8 @@ type onboarding struct {
 	install     func(desktopLink bool)
 	setLanguage func(code string)
 	checkToken  func(t string, done func(tokenCheck))
+	link        func(after func())
+	unreadable  bool // un token chiffré était là mais ne se lit pas sur ce PC
 	tokenOK     func() bool
 	account     func() string
 	folders     func() []config.Folder
@@ -153,6 +155,22 @@ func (o *onboarding) token() fyne.CanvasObject {
 		}
 	}
 
+	// Relié par le code : on enchaîne sur les dossiers, ou directement sur le premier envoi si
+	// l'app en a déjà trouvé.
+	linkBtn := widget.NewButtonWithIcon(i18n.T("Link my account"), theme.LoginIcon(), func() {
+		o.link(func() {
+			if !o.tokenOK() {
+				return
+			}
+			if len(o.folders()) > 0 {
+				o.finish()
+				return
+			}
+			o.show(2)
+		})
+	})
+	linkBtn.Importance = widget.HighImportance
+
 	var check *widget.Button
 	check = widget.NewButtonWithIcon(i18n.T("Check"), theme.ConfirmIcon(), func() {
 		check.Disable()
@@ -173,16 +191,37 @@ func (o *onboarding) token() fyne.CanvasObject {
 	entry.OnSubmitted = func(string) { check.OnTapped() }
 
 	open := widget.NewButtonWithIcon(i18n.T("Open leakpok.com/profile"), theme.ComputerIcon(), o.openURL)
-	content := container.NewVBox(
-		wrapped(i18n.T("The token links this app to your LeakPok account. You create it once, on the site."), true),
+	manual := container.NewVBox(
+		widget.NewSeparator(),
 		wrapped(i18n.T("1. Open your LeakPok profile:"), false),
 		container.NewHBox(open),
 		wrapped(i18n.T("2. In « Desktop import », click « Generate token » and copy it right away (it is "+
 			"shown only once)."), false),
 		wrapped(i18n.T("3. Paste it here, then click Check:"), false),
 		container.NewBorder(nil, nil, nil, check, entry),
-		result,
 	)
+	manual.Hide()
+	var manualBtn *widget.Button
+	manualBtn = widget.NewButton(i18n.T("I already have a token"), func() {
+		manualBtn.Hide()
+		manual.Show()
+		o.body.Refresh()
+	})
+	manualBtn.Importance = widget.LowImportance
+
+	content := container.NewVBox(
+		wrapped(i18n.T("Click the button: your browser opens on LeakPok with a code. Check that it is the same "+
+			"code as here, then authorize this computer."), false),
+	)
+	if o.unreadable {
+		notice := wrapped(i18n.T("The saved link cannot be read on this computer: link the app again."), false)
+		notice.Importance = widget.WarningImportance
+		content.Add(notice)
+	}
+	content.Add(container.NewHBox(linkBtn))
+	content.Add(result)
+	content.Add(container.NewHBox(manualBtn))
+	content.Add(manual)
 	back := widget.NewButtonWithIcon(i18n.T("Back"), theme.NavigateBackIcon(), func() { o.show(0) })
 	return page(i18n.T("Step %d of %d", 1, 2), i18n.T("Link this app to your account"), content, back, next)
 }

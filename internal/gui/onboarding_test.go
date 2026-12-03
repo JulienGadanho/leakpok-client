@@ -33,6 +33,7 @@ func testOnboarding(folders []config.Folder, canInstall bool) *onboarding {
 				wrapped(f.Path, true))
 		},
 		addFolder: func(func()) {},
+		link:      func(func()) {},
 		openURL:   func() {},
 		finish:    func() {},
 	}

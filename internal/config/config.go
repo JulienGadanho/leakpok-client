@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,29 +15,52 @@ import (
 // le client EXIGE désormais https:// — le token d'upload ne doit jamais transiter en clair.
 const DefaultBaseURL = "https://leakpok.com"
 
-// normalizeBaseURL : migre les anciennes cibles et refuse le HTTP en clair. Retourne l'URL à
-// utiliser et true si la config a été modifiée (à sauver par l'appelant).
+// allowOtherHosts : une build de développement (tag leakpokdev) accepte d'autres hôtes HTTPS que
+// leakpok.com, pour viser un serveur de test. Jamais dans une release.
+var allowOtherHosts = false
+
+// ValidBaseURL vérifie une URL de serveur et la rend sous forme canonique (« https://leakpok.com »).
+// Sert à la config ET à l'URL ouverte dans le navigateur pour relier l'appareil.
 //
-// Les premières versions visaient une adresse IP nue, qui ne sert plus l'app : toute cible IP
-// hors boucle locale est réécrite vers le domaine, sinon un client déjà installé resterait cassé.
-func normalizeBaseURL(u string) (string, bool) {
-	trimmed := strings.TrimRight(strings.TrimSpace(u), "/")
-	if trimmed == "" {
-		return DefaultBaseURL, u != DefaultBaseURL
+// Refusés : URL illisible, identifiants (user@), chemin autre que « / », requête, fragment, autre
+// schéma que http/https. HTTP n'est accepté que vers la machine elle-même (localhost, 127.0.0.1,
+// ::1 : développement) ; HTTPS seulement vers leakpok.com, en comparant le nom d'hôte exact. Un
+// simple test de préfixe laissait passer « http://localhost.evil.com ».
+func ValidBaseURL(raw string) (string, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", false
 	}
-	if p, err := url.Parse(trimmed); err == nil {
-		if ip := net.ParseIP(p.Hostname()); ip != nil && !ip.IsLoopback() {
-			return DefaultBaseURL, true
-		}
+	u, err := url.Parse(s)
+	if err != nil || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery ||
+		u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return "", false
 	}
-	// Garde-fou : toute cible en clair est refusée au profit du domaine TLS. Seul localhost
-	// reste tolérable en HTTP (développement contre un serveur local).
-	if strings.HasPrefix(strings.ToLower(trimmed), "http://") &&
-		!strings.HasPrefix(strings.ToLower(trimmed), "http://localhost") &&
-		!strings.HasPrefix(strings.ToLower(trimmed), "http://127.0.0.1") {
-		return DefaultBaseURL, true
+	host := strings.ToLower(u.Hostname())
+	local := host == "localhost" || host == "127.0.0.1" || host == "::1"
+	scheme := strings.ToLower(u.Scheme)
+	switch {
+	case host == "":
+		return "", false
+	case scheme == "http" && local, scheme == "https" && local:
+	case scheme == "https" && host == "leakpok.com" && u.Port() == "":
+	case scheme == "https" && allowOtherHosts:
+	default:
+		return "", false
 	}
-	return trimmed, trimmed != u
+	return scheme + "://" + strings.ToLower(u.Host), true
+}
+
+// normalizeBaseURL : l'URL de serveur à utiliser, et true si elle diffère de celle de la config (à
+// sauver par l'appelant). Toute URL refusée par ValidBaseURL est remplacée par leakpok.com : les
+// premières versions visaient une adresse IP nue, et une config modifiée ne doit pas pouvoir
+// envoyer le token ailleurs.
+func normalizeBaseURL(raw string) (string, bool) {
+	v, ok := ValidBaseURL(raw)
+	if !ok {
+		return DefaultBaseURL, raw != DefaultBaseURL
+	}
+	return v, v != raw
 }
 
 // Folder : un dossier de HH à scanner, rattaché à une room.
@@ -49,9 +71,16 @@ type Folder struct {
 }
 
 type Config struct {
-	Token   string   `json:"token"`
-	BaseURL string   `json:"base_url"`
-	Folders []Folder `json:"folders"`
+	// Token : le token d'upload, en mémoire. Sous Windows il est écrit chiffré dans TokenDPAPI et
+	// ce champ reste vide sur le disque (cf. secret_windows.go) ; ailleurs il est écrit en clair.
+	Token string `json:"token"`
+	// TokenDPAPI : le token chiffré par DPAPI (Windows), en base64.
+	TokenDPAPI string `json:"token_dpapi,omitempty"`
+	// TokenUnreadable : un token chiffré était présent mais ne se déchiffre pas ici (config copiée
+	// depuis un autre utilisateur ou un autre PC). L'app se comporte comme non reliée.
+	TokenUnreadable bool     `json:"-"`
+	BaseURL         string   `json:"base_url"`
+	Folders         []Folder `json:"folders"`
 	// LastSend : début du dernier envoi réussi. Repère de l'envoi incrémental (scan.go).
 	LastSend string `json:"last_send,omitempty"`
 	// LastFullCheck : début de la dernière vérification complète réussie (engine.go).
@@ -82,6 +111,7 @@ func (c *Config) SetToken(t string) {
 		c.LastSend, c.LastFullCheck, c.SentFolders = "", "", nil
 	}
 	c.Token = t
+	c.TokenUnreadable = false
 }
 
 func (c *Config) IsExcluded(path string) bool {
@@ -148,30 +178,91 @@ func Load() (*Config, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("unreadable config (%s): %w", p, err)
 	}
+	save := false
 	// Migration silencieuse des anciennes cibles + refus du HTTP en clair.
 	if u, changed := normalizeBaseURL(c.BaseURL); changed {
 		c.BaseURL = u
+		save = true
+	}
+	if secretAtRest {
+		switch {
+		case c.TokenDPAPI != "":
+			tok, err := unprotectToken(c.TokenDPAPI)
+			if err != nil || !ValidToken(tok) {
+				// Illisible ici : non relié. Le blob disparaîtra à la prochaine écriture.
+				tok, c.Account, c.TokenUnreadable = "", "", true
+			}
+			save = save || c.Token != "" // un token en clair traînait encore : on l'efface
+			c.Token = tok
+		case c.Token != "":
+			save = true // migration : le token en clair d'une version précédente est chiffré
+		}
+	}
+	if save {
 		Save(&c)
-	} else {
-		c.BaseURL = u
 	}
 	return &c, nil
 }
 
+// Save écrit la config de façon atomique (fichier temporaire puis renommage, mode 0600) : une
+// coupure pendant l'écriture ne laisse jamais un config.json tronqué. Sous Windows le token est
+// chiffré ; si le chiffrement échoue, rien n'est écrit plutôt que d'écrire le token en clair.
 func Save(c *Config) error {
 	p, err := Path()
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
+	disk := *c
+	if secretAtRest {
+		enc, err := protectToken(c.Token)
+		if err != nil {
+			return fmt.Errorf("protect token: %w", err)
+		}
+		disk.Token, disk.TokenDPAPI = "", enc
+	} else {
+		disk.TokenDPAPI = ""
 	}
-	b, err := json.MarshalIndent(c, "", "  ")
+	b, err := json.MarshalIndent(&disk, "", "  ")
 	if err != nil {
 		return err
 	}
-	// 0600 : le fichier contient le token d'upload.
-	return os.WriteFile(p, b, 0o600)
+	return writeFileAtomic(p, b)
+}
+
+func writeFileAtomic(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			tmp.Close()
+			os.Remove(name)
+		}
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(name, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		return err
+	}
+	ok = true
+	return nil
 }
 
 // MaskToken : pour l'affichage uniquement. Le token ne doit JAMAIS apparaître en clair dans un log.
