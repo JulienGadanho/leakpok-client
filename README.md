@@ -23,7 +23,7 @@ Only `.txt` and `.xml` files (hand histories and tournament summaries), in:
 | Pokstats | `%APPDATA%\Pokstats\HandHistory` |
 
 Plus any folder you add yourself in the **Folders** tab. A detected folder can be removed and will
-not come back. The full table is in [`detect.go`](detect.go).
+not come back. The full table is in [`internal/hh/detect.go`](internal/hh/detect.go).
 
 ## What the agent sends, and when
 
@@ -62,8 +62,8 @@ and installs it only if every check passes:
 
 It then waits for any upload in progress to finish, swaps the exe and restarts. Publishing an update
 therefore takes the GitHub account, a manual approval of the release, and the Azure identity that
-signs. The checks are in [`update.go`](update.go), [`signer.go`](signer.go) and
-[`update_windows.go`](update_windows.go); the release workflow replays them on the signed exe before
+signs. The checks are in [`internal/update`](internal/update):
+`update.go`, `signer.go` and `update_windows.go`; the release workflow replays them on the signed exe before
 publishing it.
 
 The **Install updates automatically** box in the Settings tab turns this off: the agent then only
@@ -86,23 +86,18 @@ See [BUILD.md](BUILD.md) (in French).
 
 ## Code layout
 
-| File | Role |
+| Path | Role |
 |---|---|
-| `main.go` | CLI and GUI entry point, `send` / `detect` / `token` subcommands |
-| `gui.go` | Fyne window: Upload / Folders / Settings tabs, notification area |
-| `engine.go` | Upload sequence shared by the CLI and the GUI |
-| `api.go` | HTTP client: manifest, upload, token check, retries |
-| `scan.go` | Folder walk, SHA-1 (cached), file filtering |
-| `sniff.go` | Room detection from the file content |
-| `chunk.go` | Splitting into size-bounded zips |
-| `detect.go` | Table of auto-detected folders |
-| `watcher.go` | Automatic upload every 10 minutes |
-| `update.go`, `updater.go` | Update check on GitHub releases, download, SHA-256 |
-| `signer.go`, `update_windows.go` | Signature and publisher checks, exe replacement |
-| `config.go` | `%APPDATA%\LeakPok\config.json` config, migrations |
-| `autostart_*.go` | Start with Windows (`Run` key) |
-| `singleinstance_*.go` | Only one instance at a time |
-| `theme.go` | Brand palette, room badges |
+| `main.go` | Entry point: GUI by default, `send` / `detect` / `token` subcommands |
+| `internal/gui` | Fyne window (Upload / Folders / Settings tabs), notification area, brand theme and images |
+| `internal/upload` | Upload sequence shared by the CLI and the GUI, automatic upload every 10 minutes |
+| `internal/hh` | Hand histories on disk: auto-detected folders, folder walk (full or incremental), format detection from the content, zips |
+| `internal/api` | HTTP client: manifest, upload, token check, retries |
+| `internal/update` | Update check on GitHub releases, download, SHA-256, signature and publisher checks, exe replacement |
+| `internal/config` | `%APPDATA%\LeakPok\config.json`, migrations |
+| `internal/platform` | Start with Windows (`Run` key), single instance |
+| `internal/version` | Version number, checked against the tag at release time |
+| `internal/testutil` | Test helpers |
 
-`sniff.go` mirrors the format signatures used by the LeakPok server. Any change to the server
+`internal/hh/sniff.go` mirrors the format signatures used by the LeakPok server. Any change to the server
 parsers must be carried over here; `sniff_test.go` is the safeguard.

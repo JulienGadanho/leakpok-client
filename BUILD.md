@@ -48,8 +48,8 @@ l'éditeur affiché par Windows.
 
 ## 3. Publier une version
 
-1. Mettre le numéro dans `versioninfo.json` (quatre champs) et dans la constante `version` de
-   `main.go`, dans le même commit.
+1. Mettre le numéro dans `versioninfo.json` (quatre champs) et dans la constante `Version` de
+   `internal/version/version.go`, dans le même commit.
 2. Pousser un tag `v<version>` (ex. `v1.0.2`). Le workflow refuse un tag qui ne correspond pas à
    `versioninfo.json`.
 3. Le workflow `.github/workflows/release.yml` enchaîne : ressources Windows, build CGo, tests,
@@ -105,7 +105,7 @@ D'où trois règles :
 
 ## 7. Checklist de release
 
-- [ ] `versioninfo.json` et `main.go` portent le bon numéro, commités
+- [ ] `versioninfo.json` et `internal/version/version.go` portent le bon numéro, commités
 - [ ] Tag `v<version>` poussé, déploiement approuvé dans l'environnement `release`
 - [ ] Toutes les étapes vertes, release publiée avec l'exe et son `.sha256`
 - [ ] `Statut : Valid` et signataire `O=SecureMyData` dans le log
