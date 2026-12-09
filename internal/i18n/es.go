@@ -19,17 +19,16 @@ var es = map[string]string{
 	"Upload cancelled. Files already received are kept.":      "Envío cancelado. Los archivos ya recibidos se conservan.",
 	"Upload interrupted.":                                     "Envío interrumpido.",
 	"Your LeakPok subscription for this format is not active, so the server refuses new hands.\nUploads resume on their own once it is reactivated.": "Tu suscripción a LeakPok para este formato no está activa, así que el servidor rechaza las manos nuevas.\nLos envíos se reanudarán solos cuando se reactive.",
-	"No upload from this computer yet.":                                                      "Todavía no hay ningún envío desde este ordenador.",
-	"Last upload: %s":                                                                        "Último envío: %s",
-	"No hand history file found.":                                                            "No se encontró ningún archivo de manos.",
-	"No new hands since the last upload.":                                                    "No hay manos nuevas desde el último envío.",
-	"Nothing new: everything is already on the server.":                                      "Nada nuevo: todo está ya en el servidor.",
-	"Upload complete: %d new files sent.":                                                    "Envío terminado: %d archivos nuevos enviados.",
-	"Full check: %d files checked, %d new, %d received.":                                     "Comprobación completa: %d archivos comprobados, %d nuevos, %d recibidos.",
-	"Recent files checked: %d, new: %d, received: %d.":                                       "Archivos recientes comprobados: %d, nuevos: %d, recibidos: %d.",
-	"%d file(s) changed during the upload: they will be sent next time.":                     "%d archivo(s) modificado(s) durante el envío: se enviarán la próxima vez.",
-	"Warning: %d part(s) permanently rejected.":                                              "Atención: %d parte(s) rechazada(s) definitivamente.",
-	"Warning: %d screen name(s) to confirm on leakpok.com/profile (« Your poker aliases »):": "Atención: %d nick(s) por confirmar en leakpok.com/profile (« Your poker aliases »):",
+	"No upload from this computer yet.":                                  "Todavía no hay ningún envío desde este ordenador.",
+	"Last upload: %s":                                                    "Último envío: %s",
+	"No hand history file found.":                                        "No se encontró ningún archivo de manos.",
+	"No new hands since the last upload.":                                "No hay manos nuevas desde el último envío.",
+	"Nothing new: everything is already on the server.":                  "Nada nuevo: todo está ya en el servidor.",
+	"Upload complete: %d new files sent.":                                "Envío terminado: %d archivos nuevos enviados.",
+	"Full check: %d files checked, %d new, %d received.":                 "Comprobación completa: %d archivos comprobados, %d nuevos, %d recibidos.",
+	"Recent files checked: %d, new: %d, received: %d.":                   "Archivos recientes comprobados: %d, nuevos: %d, recibidos: %d.",
+	"%d file(s) changed during the upload: they will be sent next time.": "%d archivo(s) modificado(s) durante el envío: se enviarán la próxima vez.",
+	"Warning: %d part(s) permanently rejected.":                          "Atención: %d parte(s) rechazada(s) definitivamente.",
 
 	// Envío (mensajes de etapa)
 	"Checking all files…":        "Comprobando todos los archivos…",
@@ -188,4 +187,10 @@ var es = map[string]string{
 	"LeakPok Agent %s is available (you have %s). Install it now? LeakPok restarts by itself; hands already sent are not affected.":                                                    "LeakPok Agent %s está disponible (tienes la %s). ¿Instalarlo ahora? LeakPok se reinicia solo; las manos ya enviadas no se ven afectadas.",
 	"LeakPok is still open from its installation folder and could not be closed. Quit it (right-click its icon in the notification area, then Quit) and start the installation again.": "LeakPok sigue abierto desde su carpeta de instalación y no se ha podido cerrar. Ciérralo (clic derecho en su icono del área de notificación y luego Salir) y vuelve a lanzar la instalación.",
 	"Your antivirus is scanning or blocking LeakPok, so it could not be installed. Nothing was changed. Close LeakPok and start the installation again in a minute. If it keeps failing, add an exception for LeakPok in your antivirus: the app is signed by SecureMyData and its code is public.": "Tu antivirus está analizando o bloqueando LeakPok, por lo que no se ha podido instalar. No se ha cambiado nada. Cierra LeakPok y vuelve a lanzar la instalación dentro de un minuto. Si sigue fallando, añade una excepción para LeakPok en tu antivirus: la app está firmada por SecureMyData y su código es público.",
+
+	// Pseudos à confirmer (/welcome)
+	"Next step: confirm %d screen name(s) on leakpok.com/welcome, your analysis starts after that:": "Siguiente paso: confirma %d nick(s) en leakpok.com/welcome, tu análisis empieza después:",
+	"One last step on leakpok.com": "Un último paso en leakpok.com",
+	"Open the website":             "Abrir la web",
+	"Your hands are on the server, but your analysis has NOT started yet.\n\nLast step: on the LeakPok website, confirm which of the %d screen name(s) found are yours. The analysis starts right after (you get an email when it is ready).": "Tus manos están en el servidor, pero tu análisis aún NO ha empezado.\n\nÚltimo paso: en la web de LeakPok, confirma cuáles de los %d nick(s) encontrados son tuyos. El análisis empieza justo después (recibirás un e-mail cuando esté listo).",
 }

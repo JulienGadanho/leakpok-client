@@ -211,6 +211,7 @@ func Run(opts Options) {
 	// doSend : full = tout vérifier (bouton, menu du tray, token validé, dossier ajouté) ; sinon
 	// envoi incrémental (envoi périodique), qui ne lit que les fichiers récents.
 	var doSend func(full bool)
+	pseudosShown := false // fenêtre « Une dernière étape » déjà montrée depuis le lancement
 	doSend = func(full bool) {
 		if !config.ValidToken(cfg.Token) {
 			link.Start(sendNow)
@@ -333,6 +334,13 @@ func Run(opts Options) {
 				lastSend.SetText(lastSendText(cfg))
 				status.SetText(doneText(res))
 				detail.SetText(summaryText(res) + detail.Text)
+				// Pseudos à confirmer : l'analyse ne démarre qu'après, sur le site. La fenêtre
+				// s'affiche une fois par lancement et seulement si l'app est à l'écran : l'envoi
+				// automatique repasse toutes les 10 minutes, en pleine partie.
+				if n := len(res.UnknownPseudos); n > 0 && visible.Load() && !pseudosShown {
+					pseudosShown = true
+					showConfirmPseudos(a, w, cfg.BaseURL, n)
+				}
 			})
 		}()
 	}
@@ -1088,7 +1096,7 @@ func summaryText(res *upload.SendResult) string {
 		s += i18n.T("Warning: %d part(s) permanently rejected.", res.RejectedChunks) + "\n"
 	}
 	if n := len(res.UnknownPseudos); n > 0 {
-		s += i18n.T("Warning: %d screen name(s) to confirm on leakpok.com/profile (« Your poker aliases »):", n) + "\n"
+		s += i18n.T("Next step: confirm %d screen name(s) on leakpok.com/welcome, your analysis starts after that:", n) + "\n"
 		for _, p := range res.UnknownPseudos {
 			s += "  • " + p.Pseudo + " (" + p.Room + ")\n"
 		}

@@ -4,8 +4,11 @@ import (
 	"errors"
 	"net/url"
 	"runtime"
+	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/dialog"
+	"github.com/JulienGadanho/leakpok-client/internal/config"
 	"github.com/JulienGadanho/leakpok-client/internal/i18n"
 	"github.com/JulienGadanho/leakpok-client/internal/platform"
 	"github.com/JulienGadanho/leakpok-client/internal/swap"
@@ -52,4 +55,25 @@ func installErrorText(err error) string {
 			"exception for LeakPok in your antivirus: the app is signed by SecureMyData and its code is public.")
 	}
 	return i18n.T("Installation failed: %v", err)
+}
+
+// showConfirmPseudos : après un envoi qui a trouvé des pseudos inconnus. Les mains sont sur le
+// serveur, mais l'analyse attend que le joueur dise lesquels sont à lui (page /welcome du site).
+func showConfirmPseudos(a fyne.App, w fyne.Window, baseURL string, n int) {
+	if baseURL == "" {
+		baseURL = config.DefaultBaseURL
+	}
+	page, err := url.Parse(strings.TrimRight(baseURL, "/") + "/welcome")
+	if err != nil {
+		return
+	}
+	dialog.ShowCustomConfirm(i18n.T("One last step on leakpok.com"), i18n.T("Open the website"), i18n.T("Later"),
+		wrapped(i18n.T("Your hands are on the server, but your analysis has NOT started yet.\n\n"+
+			"Last step: on the LeakPok website, confirm which of the %d screen name(s) found are yours. "+
+			"The analysis starts right after (you get an email when it is ready).", n), false),
+		func(ok bool) {
+			if ok {
+				openURL(a, page)
+			}
+		}, w)
 }
