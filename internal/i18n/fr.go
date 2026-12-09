@@ -183,7 +183,6 @@ var fr = map[string]string{
 	"This computer is no longer linked to your LeakPok account: it was unlinked on the site, or its access was revoked. Link it again to resume uploads.": "Cet ordinateur n'est plus relié à votre compte LeakPok : il a été délié sur le site, ou son accès a été révoqué. Reliez-le à nouveau pour reprendre les envois.",
 
 	// Installation et mise à jour (antivirus, accord)
-	"Offer new versions automatically":                           "Proposer automatiquement les nouvelles versions",
 	"Update available":                                           "Mise à jour disponible",
 	"LeakPok Agent %s is available: open LeakPok to install it.": "LeakPok Agent %s est disponible : ouvrez LeakPok pour l'installer.",
 	"LeakPok Agent %s is available (you have %s). Install it now? LeakPok restarts by itself; hands already sent are not affected.":                                                                                                                                                                 "LeakPok Agent %s est disponible (vous avez la %s). L'installer maintenant ? LeakPok redémarre tout seul ; les mains déjà envoyées ne sont pas concernées.",

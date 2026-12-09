@@ -773,7 +773,7 @@ func Run(opts Options) {
 
 	// Mise à jour (update.go) : vérification sur les releases GitHub. Une version plus récente
 	// n'est téléchargée et installée qu'après l'accord de l'utilisateur, puis seulement si l'exe est
-	// signé SecureMyData et que son SHA-256 est celui publié. Décochée : on signale seulement.
+	// signé SecureMyData et que son SHA-256 est celui publié.
 	updateStatus := widget.NewLabel("")
 	updateStatus.Wrapping = fyne.TextWrapWord
 	updateStatus.Importance = widget.LowImportance
@@ -781,14 +781,6 @@ func Run(opts Options) {
 	updateLink.OnTapped = func() { openURL(a, updateLink.URL) }
 	updateLink.Hide()
 	checkNow := make(chan struct{}, 1)
-	autoUpdateCheck := widget.NewCheck(i18n.T("Offer new versions automatically"), func(on bool) {
-		if cfg.DisableAutoUpdate == !on {
-			return
-		}
-		cfg.DisableAutoUpdate = !on
-		config.Save(cfg)
-	})
-	autoUpdateCheck.SetChecked(!cfg.DisableAutoUpdate)
 	checkUpdateBtn := widget.NewButtonWithIcon(i18n.T("Check for updates"), theme.ViewRefreshIcon(), func() {
 		select {
 		case checkNow <- struct{}{}:
@@ -796,7 +788,6 @@ func Run(opts Options) {
 		}
 	})
 	if !update.Supported() {
-		autoUpdateCheck.Disable()
 		checkUpdateBtn.Disable()
 	}
 	appBox := container.NewVBox(
@@ -804,7 +795,6 @@ func Run(opts Options) {
 		widget.NewSeparator(),
 		autostartCheck,
 		widget.NewSeparator(),
-		autoUpdateCheck,
 		container.NewBorder(nil, nil, nil, checkUpdateBtn, updateStatus),
 		updateLink,
 	)
@@ -891,8 +881,7 @@ func Run(opts Options) {
 	defer stopUpdater()
 	if update.Supported() {
 		go update.Run(updCtx, update.Hooks{
-			Enabled: func() bool { return !cfg.DisableAutoUpdate },
-			Busy:    sending.Load,
+			Busy: sending.Load,
 			Status: func(msg string) {
 				fyne.Do(func() { updateStatus.SetText(msg) })
 			},

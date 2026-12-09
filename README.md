@@ -114,8 +114,8 @@ signs. The checks are in [`internal/update`](internal/update):
 `update.go`, `signer.go` and `update_windows.go`; the release workflow replays them on the signed exe before
 publishing it.
 
-The **Offer new versions automatically** box in the Settings tab turns the question off: the agent
-then only shows a link to the new release. Builds you compile yourself are never replaced.
+A new version is always offered; « Later » keeps the current one, and the Settings tab then shows a
+link to the new release. Builds you compile yourself are never replaced.
 
 ## Verifying the downloaded exe
 

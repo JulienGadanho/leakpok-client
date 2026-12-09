@@ -32,7 +32,6 @@ func fakeUpdate(t *testing.T) (downloads, installs *int) {
 
 func hooks(confirm bool, installs *int, manual *int) Hooks {
 	return Hooks{
-		Enabled: func() bool { return true },
 		Busy:    func() bool { return false },
 		Status:  func(string) {},
 		Manual:  func(*Info) { *manual++ },

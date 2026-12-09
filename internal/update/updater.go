@@ -22,11 +22,10 @@ const (
 
 // Hooks : ce que la boucle de mise à jour demande à l'interface.
 type Hooks struct {
-	Enabled func() bool // case « Install updates automatically »
-	Busy    func() bool // un envoi est en cours : on n'interrompt pas un upload
-	Status  func(msg string)
+	Busy   func() bool // un envoi est en cours : on n'interrompt pas un upload
+	Status func(msg string)
 	// Manual : une version plus récente existe mais ne sera pas installée automatiquement
-	// (option désactivée, build local, dossier de l'exe non inscriptible, mise à jour refusée).
+	// (build local, dossier de l'exe non inscriptible, mise à jour refusée).
 	// L'interface propose alors le lien de la release.
 	Manual func(info *Info)
 	// Confirm : demande à l'utilisateur s'il veut installer la version info, AVANT tout
@@ -93,7 +92,7 @@ func updateOnce(ctx context.Context, h Hooks, failed map[string]bool) bool {
 		h.Manual(info)
 		return true
 	}
-	if !h.Enabled() || !canSelfUpdate() {
+	if !canSelfUpdate() {
 		h.Status(i18n.T("Version %s is available.", info.Version.String()))
 		h.Manual(info)
 		return true
