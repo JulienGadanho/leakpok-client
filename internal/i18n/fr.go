@@ -84,7 +84,6 @@ var fr = map[string]string{
 	"LeakPok restarts to switch language.": "LeakPok redémarre pour changer de langue.",
 	"Start with Windows (in the notification area)": "Démarrer avec Windows (dans la zone de notification)",
 	"Download it from GitHub":                       "La télécharger sur GitHub",
-	"Install updates automatically":                 "Installer les mises à jour automatiquement",
 	"Check for updates":                             "Rechercher des mises à jour",
 	"Uninstall LeakPok…":                            "Désinstaller LeakPok…",
 	"Application":                                   "Application",
@@ -182,4 +181,11 @@ var fr = map[string]string{
 	"Enter a token manually": "Saisir un token manuellement",
 	"Device unlinked":        "Appareil délié",
 	"This computer is no longer linked to your LeakPok account: it was unlinked on the site, or its access was revoked. Link it again to resume uploads.": "Cet ordinateur n'est plus relié à votre compte LeakPok : il a été délié sur le site, ou son accès a été révoqué. Reliez-le à nouveau pour reprendre les envois.",
+
+	// Installation et mise à jour (antivirus, accord)
+	"Update available": "Mise à jour disponible",
+	"LeakPok Agent %s is available: open LeakPok to install it.":                                                                                                                       "LeakPok Agent %s est disponible : ouvrez LeakPok pour l'installer.",
+	"LeakPok Agent %s is available (you have %s). Install it now? LeakPok restarts by itself; hands already sent are not affected.":                                                    "LeakPok Agent %s est disponible (vous avez la %s). L'installer maintenant ? LeakPok redémarre tout seul ; les mains déjà envoyées ne sont pas concernées.",
+	"LeakPok is still open from its installation folder and could not be closed. Quit it (right-click its icon in the notification area, then Quit) and start the installation again.": "LeakPok est encore ouvert depuis son dossier d'installation et n'a pas pu être fermé. Quittez-le (clic droit sur son icône dans la zone de notification, puis Quitter) et relancez l'installation.",
+	"Your antivirus is scanning or blocking LeakPok, so it could not be installed. Nothing was changed. Close LeakPok and start the installation again in a minute. If it keeps failing, add an exception for LeakPok in your antivirus: the app is signed by SecureMyData and its code is public.": "Votre antivirus analyse ou bloque LeakPok, qui n'a donc pas pu être installé. Rien n'a été modifié. Fermez LeakPok et relancez l'installation dans une minute. Si le problème persiste, ajoutez une exception pour LeakPok dans votre antivirus : l'app est signée par SecureMyData et son code est public.",
 }

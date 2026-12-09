@@ -53,6 +53,9 @@ type Options struct {
 	Hidden    bool // --tray : démarrage avec Windows, dans la zone de notification
 	Updated   bool // --updated : lancé par une mise à jour automatique
 	Installed bool // --installed : la copie installée vient d'être posée
+	// InstallError : l'installation ou le remplacement de la copie installée a échoué au
+	// démarrage (install.Route) ; l'agent tourne là où il est et l'explique.
+	InstallError error
 }
 
 // Run : fenêtre compacte — bandeau wordmark, trois onglets (Envoi / Dossiers / Réglages).
@@ -62,7 +65,9 @@ type Options struct {
 // Fermer la fenêtre = la cacher ; on ne quitte que par le menu du tray. Tout le travail passe par
 // upload.Run (engine.go) dans une goroutine ; les mises à jour d'UI repassent par fyne.Do.
 func Run(opts Options) {
-	a := app.New()
+	// Identifiant fixe : sans lui, Fyne en invente un (« missing-id-… ») qui apparaissait dans les
+	// alertes antivirus.
+	a := app.NewWithID(AppID)
 	a.Settings().SetTheme(brandTheme{base: theme.DefaultTheme()})
 	a.SetIcon(fyne.NewStaticResource("tray.png", iconPNG))
 	w := a.NewWindow(i18n.T("LeakPok — Hand Import"))
@@ -545,7 +550,9 @@ func Run(opts Options) {
 	// Page du site où l'on génère le token : /profile, section « Desktop import ».
 	tokenPage, _ := url.Parse(cfg.BaseURL + "/profile")
 	tokenLink := func() *widget.Hyperlink {
-		return widget.NewHyperlink(i18n.T("Open leakpok.com/profile"), tokenPage)
+		h := widget.NewHyperlink(i18n.T("Open leakpok.com/profile"), tokenPage)
+		h.OnTapped = func() { openURL(a, tokenPage) }
+		return h
 	}
 
 	tokenState := widget.NewLabel("")
@@ -764,22 +771,16 @@ func Run(opts Options) {
 		autostartCheck.Disable()
 	}
 
-	// Mise à jour automatique (update.go) : vérification sur les releases GitHub, installation
-	// silencieuse d'un exe signé SecureMyData et plus récent. Décochée : on signale seulement.
+	// Mise à jour (update.go) : vérification sur les releases GitHub. Une version plus récente
+	// n'est téléchargée et installée qu'après l'accord de l'utilisateur, puis seulement si l'exe est
+	// signé SecureMyData et que son SHA-256 est celui publié.
 	updateStatus := widget.NewLabel("")
 	updateStatus.Wrapping = fyne.TextWrapWord
 	updateStatus.Importance = widget.LowImportance
 	updateLink := widget.NewHyperlink(i18n.T("Download it from GitHub"), nil)
+	updateLink.OnTapped = func() { openURL(a, updateLink.URL) }
 	updateLink.Hide()
 	checkNow := make(chan struct{}, 1)
-	autoUpdateCheck := widget.NewCheck(i18n.T("Install updates automatically"), func(on bool) {
-		if cfg.DisableAutoUpdate == !on {
-			return
-		}
-		cfg.DisableAutoUpdate = !on
-		config.Save(cfg)
-	})
-	autoUpdateCheck.SetChecked(!cfg.DisableAutoUpdate)
 	checkUpdateBtn := widget.NewButtonWithIcon(i18n.T("Check for updates"), theme.ViewRefreshIcon(), func() {
 		select {
 		case checkNow <- struct{}{}:
@@ -787,7 +788,6 @@ func Run(opts Options) {
 		}
 	})
 	if !update.Supported() {
-		autoUpdateCheck.Disable()
 		checkUpdateBtn.Disable()
 	}
 	appBox := container.NewVBox(
@@ -795,7 +795,6 @@ func Run(opts Options) {
 		widget.NewSeparator(),
 		autostartCheck,
 		widget.NewSeparator(),
-		autoUpdateCheck,
 		container.NewBorder(nil, nil, nil, checkUpdateBtn, updateStatus),
 		updateLink,
 	)
@@ -848,8 +847,7 @@ func Run(opts Options) {
 			visible.Store(false)
 			if firstHide {
 				firstHide = false
-				a.SendNotification(fyne.NewNotification("LeakPok",
-					i18n.T("LeakPok keeps running in the background: see the notification area.")))
+				notify(a, i18n.T("LeakPok keeps running in the background: see the notification area."))
 			}
 		})
 	}
@@ -883,8 +881,7 @@ func Run(opts Options) {
 	defer stopUpdater()
 	if update.Supported() {
 		go update.Run(updCtx, update.Hooks{
-			Enabled: func() bool { return !cfg.DisableAutoUpdate },
-			Busy:    sending.Load,
+			Busy: sending.Load,
 			Status: func(msg string) {
 				fyne.Do(func() { updateStatus.SetText(msg) })
 			},
@@ -899,6 +896,26 @@ func Run(opts Options) {
 					updateLink.Show()
 				})
 			},
+			// Confirm : la question est posée dans la fenêtre ; si l'app est dans la zone de
+			// notification, une notification invite à l'ouvrir. Sans réponse, rien n'est installé.
+			Confirm: func(ctx context.Context, info *update.Info) bool {
+				ans := make(chan bool, 1)
+				fyne.Do(func() {
+					if !visible.Load() {
+						notify(a, i18n.T("LeakPok Agent %s is available: open LeakPok to install it.", info.Version.String()))
+					}
+					dialog.ShowCustomConfirm(i18n.T("Update available"), i18n.T("Install"), i18n.T("Later"),
+						wrapped(i18n.T("LeakPok Agent %s is available (you have %s). Install it now? LeakPok restarts "+
+							"by itself; hands already sent are not affected.", info.Version.String(), version.Version), false),
+						func(ok bool) { ans <- ok }, w)
+				})
+				select {
+				case ok := <-ans:
+					return ok
+				case <-ctx.Done():
+					return false
+				}
+			},
 			Install: func(staged string, info *update.Info) error {
 				// Sur le thread de l'interface : aucun envoi ne peut démarrer pendant le remplacement.
 				res := make(chan error, 1)
@@ -908,7 +925,7 @@ func Run(opts Options) {
 						return
 					}
 					if err := update.Apply(staged, !visible.Load()); err != nil {
-						res <- err
+						res <- errors.New(installErrorText(err))
 						return
 					}
 					res <- nil
@@ -925,13 +942,11 @@ func Run(opts Options) {
 	case opts.Installed && config.ValidToken(cfg.Token):
 		// Utilisateur existant installé par la mise à jour : on lui dit où retrouver l'app.
 		onStarted = func() {
-			a.SendNotification(fyne.NewNotification("LeakPok",
-				i18n.T("LeakPok is now installed: find it in the Start menu.")))
+			notify(a, i18n.T("LeakPok is now installed: find it in the Start menu."))
 		}
 	case opts.Updated:
 		onStarted = func() {
-			a.SendNotification(fyne.NewNotification("LeakPok",
-				i18n.T("LeakPok Agent was updated to version %s.", version.Version)))
+			notify(a, i18n.T("LeakPok Agent was updated to version %s.", version.Version))
 		}
 	}
 	a.Lifecycle().SetOnStarted(onStarted)
@@ -944,16 +959,21 @@ func Run(opts Options) {
 		ob := &onboarding{
 			startAt:    0,
 			canInstall: install.Supported() && install.Eligible() && !install.IsInstalledCopy(),
-			install: func(desktopLink bool) {
-				target, err := install.Install(install.Options{
-					Desktop:   desktopLink,
-					Autostart: platform.AutostartEnabled() || !cfg.AutostartConfigured,
-				})
-				if err != nil {
-					showError(errors.New(i18n.T("Installation failed: %v", err)), w)
-					return
-				}
-				relaunch(target, "--installed")
+			// Hors du thread de l'interface : l'installation peut attendre la fermeture d'une instance
+			// ou la fin d'une analyse antivirus (plusieurs secondes).
+			install: func(desktopLink bool, failed func()) {
+				autostart := platform.AutostartEnabled() || !cfg.AutostartConfigured
+				go func() {
+					target, err := install.Install(install.Options{Desktop: desktopLink, Autostart: autostart})
+					fyne.Do(func() {
+						if err != nil {
+							failed()
+							showError(errors.New(installErrorText(err)), w)
+							return
+						}
+						relaunch(target, "--installed")
+					})
+				}()
 			},
 			setLanguage: func(code string) {
 				cfg.Language = code
@@ -973,7 +993,7 @@ func Run(opts Options) {
 			},
 			folderRow: func(f config.Folder) fyne.CanvasObject { return folderRow(f, nil) },
 			addFolder: addFolder,
-			openURL:   func() { a.OpenURL(tokenPage) },
+			openURL:   func() { openURL(a, tokenPage) },
 			finish: func() {
 				w.SetContent(mainView)
 				w.Resize(windowSize)
@@ -991,6 +1011,9 @@ func Run(opts Options) {
 	w.Resize(windowSize)
 	if !opts.Hidden {
 		showWindow()
+		if opts.InstallError != nil {
+			showError(errors.New(installErrorText(opts.InstallError)), w)
+		}
 	}
 	a.Run()
 }

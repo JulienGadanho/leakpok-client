@@ -19,7 +19,7 @@ import (
 func testOnboarding(folders []config.Folder, canInstall bool) *onboarding {
 	return &onboarding{
 		canInstall:  canInstall,
-		install:     func(bool) {},
+		install:     func(bool, func()) {},
 		setLanguage: func(string) {},
 		checkToken: func(t string, done func(tokenCheck)) {
 			done(tokenCheck{saved: true, verified: true, msg: "ok"})

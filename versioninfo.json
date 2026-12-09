@@ -1,21 +1,22 @@
 {
   "FixedFileInfo": {
-    "FileVersion":    { "Major": 1, "Minor": 1, "Patch": 0, "Build": 0 },
-    "ProductVersion": { "Major": 1, "Minor": 1, "Patch": 0, "Build": 0 },
+    "FileVersion":    { "Major": 1, "Minor": 1, "Patch": 1, "Build": 0 },
+    "ProductVersion": { "Major": 1, "Minor": 1, "Patch": 1, "Build": 0 },
     "FileFlagsMask": "3f", "FileFlags": "00",
     "FileOS": "040004", "FileType": "01", "FileSubType": "00"
   },
   "StringFileInfo": {
     "CompanyName":      "SecureMyData",
-    "ProductName":      "Leakpok Agent",
-    "FileDescription":  "Automatic hand history import for Leakpok",
+    "ProductName":      "LeakPok Agent",
+    "FileDescription":  "LeakPok Agent",
+    "Comments":         "Automatic hand history import for LeakPok (https://leakpok.com)",
     "InternalName":     "leakpok-agent",
     "OriginalFilename": "leakpok-agent.exe",
-    "FileVersion":      "1.1.0",
-    "ProductVersion":   "1.1.0",
+    "FileVersion":      "1.1.1",
+    "ProductVersion":   "1.1.1",
     "LegalCopyright":   "Copyright (C) 2026 SecureMyData"
   },
   "VarFileInfo": { "Translation": { "LangID": "040C", "CharsetID": "04B0" } },
   "IconPath": "logo.ico",
-  "ManifestPath": ""
+  "ManifestPath": "leakpok-agent.exe.manifest"
 }

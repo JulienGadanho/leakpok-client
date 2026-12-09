@@ -97,9 +97,6 @@ type Config struct {
 	// Account : à qui le token est relié (« MTT · email », réponse whoami), pour l'affichage.
 	// Jamais le token lui-même.
 	Account string `json:"account,omitempty"`
-	// DisableAutoUpdate : l'utilisateur a décoché « Install updates automatically ». Par défaut
-	// (false) les mises à jour vérifiées s'installent seules.
-	DisableAutoUpdate bool `json:"disable_auto_update,omitempty"`
 	// Language : langue choisie dans les réglages ("en", "fr", "es"). Vide : celle de Windows.
 	Language string `json:"language,omitempty"`
 }

@@ -94,8 +94,10 @@ about you.
 
 A few minutes after start-up, then every 6 hours, the agent asks GitHub for the latest release of
 this repository (`api.github.com/repos/JulienGadanho/leakpok-client/releases/latest`). The LeakPok
-server plays no part in it. When a newer version exists, the agent downloads it next to its own exe
-and installs it only if every check passes:
+server plays no part in it. When a newer version exists, the agent **asks you first** (a question
+in its window; if it is in the notification area, a notification invites you to open it). Nothing is
+downloaded or started without your yes. It then downloads the new exe next to its own and installs
+it only if every check passes:
 
 1. the SHA-256 matches the one published with the release;
 2. Windows accepts the Authenticode signature (trusted chain, revocation, timestamp);
@@ -104,14 +106,16 @@ and installs it only if every check passes:
 4. the version written inside the signed exe is the release's version and is newer than the
    installed one, so an older signed exe cannot be pushed back under a new tag.
 
-It then waits for any upload in progress to finish, swaps the exe and restarts. Publishing an update
+It then waits for any upload in progress to finish, swaps the exe in two steps (the current exe
+becomes `.old`, the new one takes its place, with retries while an antivirus scans it; if that
+fails, the current exe is put back) and restarts. Publishing an update
 therefore takes the GitHub account, a manual approval of the release, and the Azure identity that
 signs. The checks are in [`internal/update`](internal/update):
 `update.go`, `signer.go` and `update_windows.go`; the release workflow replays them on the signed exe before
 publishing it.
 
-The **Install updates automatically** box in the Settings tab turns this off: the agent then only
-shows a link to the new release. Builds you compile yourself are never replaced.
+A new version is always offered; « Later » keeps the current one, and the Settings tab then shows a
+link to the new release. Builds you compile yourself are never replaced.
 
 ## Verifying the downloaded exe
 
@@ -126,7 +130,19 @@ The status must be `Valid`, the signer `SecureMyData`, and the hash the one show
 
 ## Building
 
-See [BUILD.md](BUILD.md) (in French).
+Exact commands used for the release (Windows, Go and a mingw-w64 gcc for CGo):
+
+```
+go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0
+goversioninfo -o resource_windows_amd64.syso versioninfo.json
+go test ./...
+CGO_ENABLED=1 go build -ldflags "-H=windowsgui -s -w" -o leakpok-agent.exe .
+```
+
+`goversioninfo` embeds the version resource (product « LeakPok Agent », publisher SecureMyData,
+version, copyright), the icon and the Windows manifest (`leakpok-agent.exe.manifest`: runs with the
+user's rights, never asks for elevation). The exe is not packed (no UPX). The release exe is then
+signed by the CI. More details in [BUILD.md](BUILD.md) (in French).
 
 ## Code layout
 

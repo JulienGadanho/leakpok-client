@@ -45,8 +45,13 @@ func main() {
 			return // une instance tourne déjà (message affiché côté Windows)
 		}
 		// L'exe s'installe à sa place et c'est la copie installée qui tourne (cf. install.Route).
-		// En cas d'échec, l'agent tourne là où il est, comme avant.
-		if next, installed, err := install.Route(cfg); err == nil && next != "" {
+		// En cas d'échec (antivirus, instance qui ne se ferme pas), rien n'est modifié : l'agent
+		// tourne là où il est et l'explique.
+		next, installed, err := install.Route(cfg)
+		if err != nil {
+			opts.InstallError = err
+		}
+		if err == nil && next != "" {
 			args := []string{"--restart"}
 			if opts.Hidden {
 				args = append(args, "--tray")
