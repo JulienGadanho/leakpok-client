@@ -225,7 +225,7 @@ func cmdSend() error {
 		fmt.Printf("⚠ %d chunk(s) permanently rejected.\n", res.RejectedChunks)
 	}
 	if n := len(res.UnknownPseudos); n > 0 {
-		fmt.Printf("⚠ %d screen name(s) to confirm in your web profile (their hands are stored but not analysed yet):\n", n)
+		fmt.Printf("Next step: confirm %d screen name(s) on leakpok.com/welcome; your hands are stored, the analysis starts after that:\n", n)
 		for _, p := range res.UnknownPseudos {
 			fmt.Printf("  - %s (%s)\n", p.Pseudo, p.Room)
 		}

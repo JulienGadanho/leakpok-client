@@ -3,6 +3,7 @@ package upload
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,53 +107,8 @@ func Run(ctx context.Context, cfg *config.Config, prog Progress, force bool) (*S
 	}
 
 	client := api.NewClient(cfg.BaseURL, cfg.Token)
-	prog.stage(i18n.T("Comparing with the server…"))
-	man, err := client.Manifest(files, pseudosFromFolders(folders))
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range man.UnknownPseudos {
-		res.UnknownPseudos = append(res.UnknownPseudos, struct{ Room, Pseudo string }{p.Room, p.Pseudo})
-	}
-	missing := indexMissing(files, man.Missing)
-	res.Missing = len(missing)
-
-	if len(missing) > 0 {
-		prog.stage(i18n.T("Compressing %d files…", len(missing)))
-		scratch := filepath.Join(os.TempDir(), "leakpok-import")
-		chunks, skipped, err := hh.BuildChunks(ctx, missing, scratch, prog.Zip)
-		if err != nil {
-			return nil, err
-		}
-		res.Skipped = skipped
-		defer hh.CleanupChunks(chunks)
-
-		for i, ch := range chunks {
-			if err := ctx.Err(); err != nil {
-				return res, err // annulation entre deux chunks ; ceux déjà reçus sont acquis
-			}
-			if prog.Chunk != nil {
-				prog.Chunk(i+1, len(chunks))
-			}
-			resp, err := client.Upload(ctx, ch)
-			if err != nil {
-				var perm *api.PermanentError
-				if errors.As(err, &perm) {
-					// Rejet définitif : journalisé, chunk passé — ses fichiers reviendront au
-					// prochain manifeste.
-					res.RejectedChunks++
-					if prog.ChunkDone != nil {
-						prog.ChunkDone(i+1, len(chunks), res.Received, err)
-					}
-					continue
-				}
-				return res, err // 401 ou réseau épuisé : on s'arrête net
-			}
-			res.Received += resp.Received
-			if prog.ChunkDone != nil {
-				prog.ChunkDone(i+1, len(chunks), res.Received, nil)
-			}
-		}
+	if err := sendRounds(ctx, client, files, pseudosFromFolders(folders), prog, res); err != nil {
+		return res, err
 	}
 
 	// cfg.Folders n'est PAS réécrit : il ne contient que les dossiers ajoutés manuellement.
@@ -160,6 +116,100 @@ func Run(ctx context.Context, cfg *config.Config, prog Progress, force bool) (*S
 	// transformerait de l'autodetect en manuel et polluerait la liste éditable de la GUI.
 	markSent(cfg, folders, started, full)
 	return res, nil
+}
+
+// server : ce que sendRounds demande au serveur (api.Client ; un faux dans les tests).
+type server interface {
+	Manifest(files []hh.ScannedFile, pseudos []api.ManifestPseudo) (*api.ManifestResponse, error)
+	Upload(ctx context.Context, zipPath string) (*api.UploadResponse, error)
+}
+
+// maxSendRounds : garde-fou. Avec des tranches de 15 000 fichiers, 50 tours couvrent 750 000
+// fichiers, bien au-delà de tout historique réel.
+const maxSendRounds = 50
+
+// sendRounds : manifeste puis envoi des fichiers manquants, recommencé tant que le serveur dit
+// qu'il en reste (MissingTruncated). Avant, un seul tour était fait : un historique de 57 000
+// fichiers demandait de relancer l'envoi à la main entre chaque tranche de 15 000.
+//
+// Arrêts : plus rien de manquant, tranche non tronquée (ou serveur ancien, qui n'envoie pas le
+// champ : un seul tour, comme avant), un tour sans aucun fichier reçu (évite de renvoyer en
+// boucle des fichiers que le serveur refuse), ou maxSendRounds. Une erreur ou une annulation
+// arrête tout : ce qui a été reçu est acquis, le reste repartira à l'envoi suivant.
+func sendRounds(ctx context.Context, s server, files []hh.ScannedFile, pseudos []api.ManifestPseudo,
+	prog Progress, res *SendResult) error {
+	for round := 1; round <= maxSendRounds; round++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		stage := i18n.T("Comparing with the server…")
+		if round > 1 {
+			stage += fmt.Sprintf(" (%d)", round)
+		}
+		prog.stage(stage)
+		man, err := s.Manifest(files, pseudos)
+		if err != nil {
+			return err
+		}
+		missing := indexMissing(files, man.Missing)
+		if round == 1 {
+			for _, p := range man.UnknownPseudos {
+				res.UnknownPseudos = append(res.UnknownPseudos, struct{ Room, Pseudo string }{p.Room, p.Pseudo})
+			}
+			res.Missing = max(len(missing), man.MissingTotal)
+		}
+		if len(missing) == 0 {
+			return nil
+		}
+		before := res.Received
+		if err := sendMissing(ctx, s, missing, prog, res); err != nil {
+			return err
+		}
+		if !man.MissingTruncated || res.Received == before {
+			return nil
+		}
+	}
+	return nil
+}
+
+// sendMissing : compresse les fichiers d'une tranche et envoie les chunks un par un.
+func sendMissing(ctx context.Context, s server, missing []hh.ScannedFile, prog Progress, res *SendResult) error {
+	prog.stage(i18n.T("Compressing %d files…", len(missing)))
+	scratch := filepath.Join(os.TempDir(), "leakpok-import")
+	chunks, skipped, err := hh.BuildChunks(ctx, missing, scratch, prog.Zip)
+	if err != nil {
+		return err
+	}
+	res.Skipped += skipped
+	defer hh.CleanupChunks(chunks)
+
+	for i, ch := range chunks {
+		if err := ctx.Err(); err != nil {
+			return err // annulation entre deux chunks ; ceux déjà reçus sont acquis
+		}
+		if prog.Chunk != nil {
+			prog.Chunk(i+1, len(chunks))
+		}
+		resp, err := s.Upload(ctx, ch)
+		if err != nil {
+			var perm *api.PermanentError
+			if errors.As(err, &perm) {
+				// Rejet définitif : journalisé, chunk passé — ses fichiers reviendront au
+				// prochain manifeste.
+				res.RejectedChunks++
+				if prog.ChunkDone != nil {
+					prog.ChunkDone(i+1, len(chunks), res.Received, err)
+				}
+				continue
+			}
+			return err // 401 ou réseau épuisé : on s'arrête net
+		}
+		res.Received += resp.Received
+		if prog.ChunkDone != nil {
+			prog.ChunkDone(i+1, len(chunks), res.Received, nil)
+		}
+	}
+	return nil
 }
 
 // markSent : envoi réussi. LastSend = début du scan (repère de l'incrémental suivant) ;

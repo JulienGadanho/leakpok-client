@@ -71,15 +71,21 @@ type manifestRequest struct {
 	Pseudos []ManifestPseudo `json:"pseudos"`
 }
 
-type manifestResponse struct {
-	Missing        []string `json:"missing"`
-	UnknownPseudos []struct {
+// ManifestResponse : réponse de POST /api/hh/manifest. Le serveur renvoie au plus une tranche de
+// sha1 manquants (les plus récents d'abord) ; MissingTruncated dit qu'il en reste d'autres, à
+// redemander après l'envoi de celle-ci. Un serveur plus ancien n'envoie pas ces deux champs.
+type ManifestResponse struct {
+	Missing          []string `json:"missing"`
+	MissingTotal     int      `json:"missing_total"`
+	MissingTruncated bool     `json:"missing_truncated"`
+	UnknownPseudos   []struct {
 		Room   string `json:"room"`
 		Pseudo string `json:"pseudo"`
 	} `json:"unknown_pseudos"`
 }
 
-type uploadResponse struct {
+// UploadResponse : réponse de POST /api/hh/upload.
+type UploadResponse struct {
 	Received int `json:"received"`
 	Ignored  []struct {
 		Name   string `json:"name"`
@@ -163,13 +169,13 @@ func (c *Client) CheckToken() (*WhoAmI, error) {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	var out manifestResponse
+	var out ManifestResponse
 	return nil, c.do(req, &out)
 }
 
 // Manifest annonce ce que le client détient ; le serveur répond ce qui lui manque.
 // TOUJOURS appeler avant d'uploader : un fichier non annoncé est ignoré à l'extraction.
-func (c *Client) Manifest(files []hh.ScannedFile, pseudos []ManifestPseudo) (*manifestResponse, error) {
+func (c *Client) Manifest(files []hh.ScannedFile, pseudos []ManifestPseudo) (*ManifestResponse, error) {
 	req := manifestRequest{Files: make([]manifestFile, 0, len(files)), Pseudos: pseudos}
 	for _, f := range files {
 		req.Files = append(req.Files, manifestFile{
@@ -184,7 +190,7 @@ func (c *Client) Manifest(files []hh.ScannedFile, pseudos []ManifestPseudo) (*ma
 		return nil, err
 	}
 
-	var out manifestResponse
+	var out ManifestResponse
 	err = c.retry("manifest", func() error {
 		r, err := http.NewRequest("POST", c.baseURL+"/api/hh/manifest", bytes.NewReader(body))
 		if err != nil {
@@ -200,8 +206,8 @@ func (c *Client) Manifest(files []hh.ScannedFile, pseudos []ManifestPseudo) (*ma
 }
 
 // Upload envoie UN chunk zip (multipart, champ `zip`).
-func (c *Client) Upload(ctx context.Context, zipPath string) (*uploadResponse, error) {
-	var out uploadResponse
+func (c *Client) Upload(ctx context.Context, zipPath string) (*UploadResponse, error) {
+	var out UploadResponse
 	err := c.retry("upload", func() error {
 		if err := ctx.Err(); err != nil {
 			return &PermanentError{status: 0, msg: "cancelled"} // ne pas rejouer un envoi annulé
@@ -240,6 +246,8 @@ func (c *Client) Upload(ctx context.Context, zipPath string) (*uploadResponse, e
 	return &out, nil
 }
 
+const maxResponse = 16 << 20
+
 func (c *Client) do(r *http.Request, out any) error {
 	r.Header.Set("Authorization", "Bearer "+c.token)
 	r.Header.Set("User-Agent", "leakpok-import/"+version.Version)
@@ -249,7 +257,9 @@ func (c *Client) do(r *http.Request, out any) error {
 		return err // erreur réseau → retryable
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	// 16 Mio : une tranche de 15 000 sha1 manquants fait environ 650 Ko ; à 1 Mio la réponse du
+	// manifeste pouvait être coupée.
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
