@@ -34,7 +34,7 @@ type linkFlow struct {
 	cfg *config.Config
 	// linked : après l'enregistrement du token et l'appel à whoami (rafraîchir l'affichage).
 	linked func()
-	// open : ouverture du navigateur, remplaçable dans les tests (défaut : a.OpenURL).
+	// open : ouverture du navigateur, remplaçable dans les tests (défaut : openURL).
 	open func(*url.URL)
 
 	d      *dialog.CustomDialog
@@ -80,7 +80,7 @@ func (l *linkFlow) openBrowser(u *url.URL) {
 		l.open(u)
 		return
 	}
-	l.a.OpenURL(u)
+	openURL(l.a, u)
 }
 
 func (l *linkFlow) closeBtn(label string) *widget.Button {

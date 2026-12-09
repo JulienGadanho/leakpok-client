@@ -22,7 +22,8 @@ func Launch(exe string, args ...string) error {
 
 // Demande d'arrêt adressée à l'instance en cours (désinstallation) : un événement nommé de la
 // session, que l'instance GUI attend en tâche de fond.
-const quitEventName = `Local\LeakPokQuit`
+// Variable : les tests prennent un nom à eux, pour ne jamais fermer un LeakPok réellement lancé.
+var quitEventName = `Local\LeakPokQuit`
 
 // ListenQuit appelle onQuit quand une désinstallation demande l'arrêt.
 func ListenQuit(onQuit func()) {
@@ -44,17 +45,23 @@ func ListenQuit(onQuit func()) {
 // RequestQuit signale l'arrêt à l'instance en cours, s'il y en a une, et lui laisse le temps de
 // se fermer (le mutex d'instance se libère alors).
 func RequestQuit(wait time.Duration) {
+	if signalQuit() {
+		instanceGone(wait)
+	}
+}
+
+// signalQuit : demande l'arrêt à l'instance qui écoute. false : aucune n'écoute.
+func signalQuit() bool {
 	name, err := windows.UTF16PtrFromString(quitEventName)
 	if err != nil {
-		return
+		return false
 	}
 	h, err := windows.OpenEvent(windows.EVENT_MODIFY_STATE, false, name)
 	if err != nil {
-		return // aucune instance n'écoute
+		return false
 	}
 	defer windows.CloseHandle(h)
-	windows.SetEvent(h)
-	instanceGone(wait)
+	return windows.SetEvent(h) == nil
 }
 
 // instanceGone attend que le mutex d'instance disparaisse.

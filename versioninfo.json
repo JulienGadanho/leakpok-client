@@ -7,8 +7,9 @@
   },
   "StringFileInfo": {
     "CompanyName":      "SecureMyData",
-    "ProductName":      "Leakpok Agent",
-    "FileDescription":  "Automatic hand history import for Leakpok",
+    "ProductName":      "LeakPok Agent",
+    "FileDescription":  "LeakPok Agent",
+    "Comments":         "Automatic hand history import for LeakPok (https://leakpok.com)",
     "InternalName":     "leakpok-agent",
     "OriginalFilename": "leakpok-agent.exe",
     "FileVersion":      "1.1.0",
@@ -17,5 +18,5 @@
   },
   "VarFileInfo": { "Translation": { "LangID": "040C", "CharsetID": "04B0" } },
   "IconPath": "logo.ico",
-  "ManifestPath": ""
+  "ManifestPath": "leakpok-agent.exe.manifest"
 }

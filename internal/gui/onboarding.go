@@ -24,7 +24,7 @@ type onboarding struct {
 	startAt    int
 	canInstall bool
 
-	install     func(desktopLink bool)
+	install     func(desktopLink bool, failed func()) // failed : sur le thread de l'interface
 	setLanguage func(code string)
 	checkToken  func(t string, done func(tokenCheck))
 	link        func(after func())
@@ -119,9 +119,10 @@ func (o *onboarding) welcome() fyne.CanvasObject {
 	installBtn = widget.NewButtonWithIcon(i18n.T("Install"), theme.DownloadIcon(), func() {
 		installBtn.Disable()
 		installBtn.SetText(i18n.T("Installing…"))
-		o.install(desktopLink.Checked)
-		installBtn.Enable() // en cas d'échec ; sinon l'app redémarre
-		installBtn.SetText(i18n.T("Install"))
+		o.install(desktopLink.Checked, func() { // échec ; sinon l'app redémarre
+			installBtn.Enable()
+			installBtn.SetText(i18n.T("Install"))
+		})
 	})
 	installBtn.Importance = widget.HighImportance
 	skip := widget.NewButton(i18n.T("Run without installing"), func() { o.show(1) })

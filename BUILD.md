@@ -43,17 +43,40 @@ Les métadonnées vivent dans `versioninfo.json` et sont compilées en ressource
 `goversioninfo` :
 
 ```
-go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest
+go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0
 goversioninfo -o resource_windows_amd64.syso versioninfo.json
+CGO_ENABLED=1 go build -ldflags "-H=windowsgui -s -w" -o leakpok-agent.exe .
 ```
 
-Le `.syso` est généré, pas versionné. La CI le refabrique à chaque run.
+C'est la commande exacte de la CI de release. Le `.syso` est généré, pas versionné : la CI le
+refabrique à chaque run. Sans lui, l'exe n'a ni version, ni éditeur, ni manifeste, ce qui le rend
+nettement plus suspect aux yeux des antivirus.
 
 **Règle :** `CompanyName` vaut exactement `SecureMyData`, le sujet du certificat de signature.
 C'est ce qui permet à l'utilisateur qui inspecte les propriétés du fichier de faire le lien avec
 l'éditeur affiché par Windows.
 
-`versioninfo.json` porte aussi `IconPath: logo.ico`, l'icône de fichier dans l'Explorateur.
+`versioninfo.json` porte aussi `IconPath: logo.ico`, l'icône de fichier dans l'Explorateur, et
+`ManifestPath: leakpok-agent.exe.manifest`, le manifeste Windows : exécution avec les droits de
+l'utilisateur (`asInvoker`, jamais d'élévation) et versions de Windows prises en charge. Il ne
+déclare ni mise à l'échelle ni styles visuels, que Fyne et zenity gèrent eux-mêmes.
+
+### Antivirus : ce que le code évite
+
+Des antivirus ont pris l'agent pour un téléchargeur. Points tenus dans le code :
+
+- pas d'UPX ni d'autre compression de l'exe ;
+- identifiant d'application fixe (`com.leakpok.agent`) ;
+- notifications par l'icône de la zone de notification (`Shell_NotifyIcon`), jamais par le script
+  PowerShell de Fyne (`%TEMP%\fyne-*.ps1` lancé avec `-ExecutionPolicy Bypass`) ;
+- liens ouverts par `ShellExecute`, pas par `rundll32 url.dll` ;
+- remplacement de l'exe en deux temps, avec reprises quand l'antivirus analyse le fichier
+  (`internal/swap`) ; une instance lancée depuis la copie installée est fermée d'abord ;
+- mise à jour téléchargée seulement après l'accord de l'utilisateur, puis installée si son SHA-256
+  et sa signature SecureMyData sont bons.
+
+Le message « Autorisation de téléchargement nécessaire » de Chrome et Edge tient à la réputation du
+fichier, pas au code : voir la section 5.
 
 ---
 

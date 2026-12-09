@@ -9,12 +9,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/JulienGadanho/leakpok-client/internal/config"
 	"github.com/JulienGadanho/leakpok-client/internal/platform"
+	"github.com/JulienGadanho/leakpok-client/internal/swap"
 	"github.com/JulienGadanho/leakpok-client/internal/update"
 	"github.com/JulienGadanho/leakpok-client/internal/version"
 )
@@ -29,6 +31,9 @@ type layout struct {
 	uninstallKey    string // sous HKCU
 	autostart       func(exe string) error
 	removeAutostart func() error
+	// closeRunning : ferme une instance lancée depuis l'exe installé avant de le remplacer.
+	closeRunning func(exe string) error
+	swap         swap.Options // reprises sur fichier verrouillé (tests : sans attente réelle)
 }
 
 func (l layout) target() string { return filepath.Join(l.dir, exeName) }
@@ -53,6 +58,7 @@ func defaultLayout() (layout, error) {
 		uninstallKey:    uninstallKey,
 		autostart:       platform.SetAutostartFor,
 		removeAutostart: func() error { return platform.SetAutostart(false) },
+		closeRunning:    func(exe string) error { return platform.CloseInstancesOf(exe, 15*time.Second) },
 	}, nil
 }
 
@@ -72,9 +78,27 @@ func self() string {
 	return exe
 }
 
+// samePath : même fichier, y compris via un nom court 8.3 ou une casse différente.
 func samePath(a, b string) bool {
-	return a != "" && strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	if a == "" || b == "" {
+		return false
+	}
+	if strings.EqualFold(filepath.Clean(a), filepath.Clean(b)) {
+		return true
+	}
+	sa, errA := os.Stat(a)
+	sb, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(sa, sb)
 }
+
+// inDir : path est dans le dossier dir (sans sous-dossier).
+func inDir(path, dir string) bool {
+	return path != "" && samePath(filepath.Dir(path), dir)
+}
+
+// ErrInsideInstallFolder : l'exe lancé est déjà dans le dossier d'installation (copie renommée,
+// reste d'une mise à jour) : il ne se recopie jamais sur lui-même ni à côté.
+var ErrInsideInstallFolder = errors.New("already in the installation folder")
 
 // IsInstalledCopy : l'exe en cours est la copie installée.
 func IsInstalledCopy() bool {
@@ -98,29 +122,36 @@ func Install(o Options) (string, error) {
 	return l.install(self(), o)
 }
 
+// install : copie src à sa place, puis raccourcis et entrées. L'exe est posé en premier ; s'il ne
+// peut pas l'être, rien d'autre n'est fait et la copie installée existante reste intacte.
 func (l layout) install(src string, o Options) (string, error) {
 	target := l.target()
 	if samePath(src, target) {
 		return target, nil
 	}
+	if inDir(src, l.dir) {
+		return "", ErrInsideInstallFolder
+	}
 	if err := os.MkdirAll(l.dir, 0o755); err != nil {
 		return "", err
 	}
-	// Copie à côté puis renommage : la copie installée n'est jamais à moitié écrite.
-	staged := target + ".new"
-	if err := copyFile(src, staged); err != nil {
-		return "", err
-	}
-	if _, err := os.Stat(target); err == nil {
-		old := target + ".old"
-		os.Remove(old)
-		if err := os.Rename(target, old); err != nil {
-			os.Remove(staged)
-			return "", fmt.Errorf("replace %s: %w", target, err)
+	// Une instance lancée depuis la copie installée garde son exe ouvert : on lui demande de se
+	// fermer avant de la remplacer.
+	if l.closeRunning != nil {
+		if _, err := os.Stat(target); err == nil {
+			if err := l.closeRunning(target); err != nil {
+				return "", err
+			}
 		}
-		defer os.Remove(old)
 	}
-	if err := os.Rename(staged, target); err != nil {
+	// Copie à côté puis remplacement en deux temps (swap.File) : la copie installée n'est jamais
+	// à moitié écrite. L'antivirus peut garder un .new précédent ouvert : reprises.
+	staged := target + ".new"
+	if err := swap.Retry(l.swap, func() error { return copyFile(src, staged) }); err != nil {
+		os.Remove(staged)
+		return "", lockedOr(err)
+	}
+	if _, err := swap.File(staged, target, l.swap); err != nil {
 		return "", err
 	}
 	if err := createShortcut(l.startMenu, target, "", l.dir, "LeakPok"); err != nil {
@@ -137,6 +168,15 @@ func (l layout) install(src string, o Options) (string, error) {
 		}
 	}
 	return target, l.register()
+}
+
+// lockedOr : une erreur de verrou (antivirus) devient swap.ErrLocked, pour le message affiché.
+func lockedOr(err error) error {
+	var le *swap.LockedError
+	if errors.As(err, &le) || !swap.IsLocked(err) {
+		return err
+	}
+	return &swap.LockedError{Op: "copy the new exe", Err: err}
 }
 
 func copyFile(src, dst string) error {
@@ -229,10 +269,16 @@ func Route(cfg *config.Config) (next string, installed bool, err error) {
 	}
 	src := self()
 	if samePath(src, l.target()) {
+		// Restes d'un remplacement précédent (.old que l'ancienne version gardait ouvert).
+		swap.Cleanup(src)
 		if platform.AutostartEnabled() {
 			l.autostart(src)
 		}
-		return "", false, l.register()
+		l.register() // entrée « Applications installées » : rien de bloquant si elle échoue
+		return "", false, nil
+	}
+	if inDir(src, l.dir) {
+		return "", false, nil // copie renommée dans le dossier d'installation : elle tourne telle quelle
 	}
 	if !Eligible() {
 		return "", false, nil

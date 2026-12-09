@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"time"
 	"unsafe"
 
+	"github.com/JulienGadanho/leakpok-client/internal/swap"
 	"github.com/JulienGadanho/leakpok-client/internal/version"
 	"golang.org/x/sys/windows"
 )
@@ -116,21 +118,17 @@ func stagedUpdatePath() (string, error) {
 
 // Apply : remplace l'exe courant par staged puis lance la nouvelle version. Windows interdit
 // d'écraser un exe en cours d'exécution mais autorise à le renommer : l'ancien devient .old (effacé
-// au lancement suivant). En cas d'échec, tout est remis en place et l'ancienne version continue.
-// L'appelant doit quitter dès que Apply a réussi.
+// au lancement suivant), avec reprises si l'antivirus analyse encore le fichier téléchargé
+// (swap.File). En cas d'échec, tout est remis en place et l'ancienne version continue. L'appelant
+// doit quitter dès que Apply a réussi.
 func Apply(staged string, startHidden bool) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	old := exe + ".old"
-	os.Remove(old)
-	if err := os.Rename(exe, old); err != nil {
-		return fmt.Errorf("cannot move the current exe: %w", err)
-	}
-	if err := os.Rename(staged, exe); err != nil {
-		os.Rename(old, exe)
-		return fmt.Errorf("cannot install the new exe: %w", err)
+	old, err := swap.File(staged, exe, swap.Options{})
+	if err != nil {
+		return err
 	}
 	args := []string{"--updated"}
 	if startHidden {
@@ -140,26 +138,30 @@ func Apply(staged string, startHidden bool) error {
 	if err := cmd.Start(); err != nil {
 		os.Rename(exe, staged)
 		os.Rename(old, exe)
+		os.Remove(staged)
 		return fmt.Errorf("cannot start the new version: %w", err)
 	}
 	cmd.Process.Release()
 	return nil
 }
 
-// cleanupUpdateLeftovers : efface l'ancien exe (.old) et un téléchargement abandonné (.new).
-// L'ancienne instance peut mettre quelques secondes à se terminer : on réessaie un moment.
+// cleanupUpdateLeftovers : efface l'ancien exe (.old, .old-N) et un téléchargement abandonné
+// (.new). L'ancienne instance peut mettre quelques secondes à se terminer : on réessaie un moment.
 func cleanupUpdateLeftovers() {
 	exe, err := os.Executable()
 	if err != nil {
 		return
 	}
-	for _, p := range []string{exe + ".old", exe + ".new"} {
-		for i := 0; i < 30; i++ {
-			if err := os.Remove(p); err == nil || errors.Is(err, os.ErrNotExist) {
-				break
-			}
+	for i := 0; i < 30; i++ {
+		swap.Cleanup(exe)
+		if err := os.Remove(exe + ".new"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			time.Sleep(time.Second)
+			continue
 		}
+		if left, _ := filepath.Glob(exe + ".old*"); len(left) == 0 {
+			return
+		}
+		time.Sleep(time.Second)
 	}
 }
 
