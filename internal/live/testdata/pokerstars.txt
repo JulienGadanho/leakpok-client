@@ -1,0 +1,153 @@
+PokerStars Hand #622485443101: Tournament #1878551770, €6.75+€6.75+€1.50 EUR Hold'em No Limit - Level VII (200/400) - 2025/12/04 21:02:42 CET [2025/12/04 15:02:42 ET]
+Table '1878551770 145' 8-max Seat #6 is the button
+Seat 1: P01 (20811 in chips, €10.12 bounty)
+Seat 2: P02 (8650 in chips, €6.75 bounty)
+Seat 3: Hero (9941 in chips, €6.75 bounty)
+Seat 4: P03 (19300 in chips, €6.75 bounty)
+Seat 5: P04 (22482 in chips, €10.12 bounty)
+Seat 6: P05 (5290 in chips, €6.75 bounty)
+Seat 7: P06 (9930 in chips, €6.75 bounty)
+Seat 8: P07 (9900 in chips, €6.75 bounty)
+P01: posts the ante 50
+P02: posts the ante 50
+Hero: posts the ante 50
+P03: posts the ante 50
+P04: posts the ante 50
+P05: posts the ante 50
+P06: posts the ante 50
+P07: posts the ante 50
+P06: posts small blind 200
+P07: posts big blind 400
+*** HOLE CARDS ***
+Dealt to Hero [4s Th]
+P01: raises 400 to 800
+P02: folds
+Hero: folds
+P03: calls 800
+P04: folds
+P05: folds
+P06: folds
+P07: calls 400
+*** FLOP *** [3d Kc Ks]
+P07: checks
+P01: checks
+P03: bets 400
+P07: folds
+P01: calls 400
+*** TURN *** [3d Kc Ks] [Qc]
+P01: checks
+P03: bets 1200
+P01: calls 1200
+*** RIVER *** [3d Kc Ks Qc] [2d]
+P01: checks
+P03: checks
+*** SHOW DOWN ***
+P01: shows [Kd Js] (three of a kind, Kings)
+P03: mucks hand
+P01 collected 6200 from pot
+*** SUMMARY ***
+Total pot 6200 | Rake 0
+Board [3d Kc Ks Qc 2d]
+Seat 1: P01 showed [Kd Js] and won (6200) with three of a kind, Kings
+Seat 2: P02 folded before Flop (didn't bet)
+Seat 3: Hero folded before Flop (didn't bet)
+Seat 4: P03 mucked [2s Ac]
+Seat 5: P04 folded before Flop (didn't bet)
+Seat 6: P05 (button) folded before Flop (didn't bet)
+Seat 7: P06 (small blind) folded before Flop
+Seat 8: P07 (big blind) folded on the Flop
+
+PokerStars Hand #282241602114: Tournament #1878551770, €6.75+€6.75+€1.50 EUR Hold'em No Limit - Level VII (200/400) - 2025/12/04 21:04:56 CET [2025/12/04 15:04:56 ET]
+Table '1878551770 145' 8-max Seat #7 is the button
+Seat 1: P01 (24561 in chips, €10.12 bounty)
+Seat 2: P02 (8600 in chips, €6.75 bounty)
+Seat 3: Hero (9891 in chips, €6.75 bounty)
+Seat 4: P03 (16850 in chips, €6.75 bounty)
+Seat 5: P04 (22432 in chips, €10.12 bounty)
+Seat 6: P05 (5240 in chips, €6.75 bounty)
+Seat 7: P06 (9680 in chips, €6.75 bounty)
+Seat 8: P07 (9050 in chips, €6.75 bounty)
+P01: posts the ante 50
+P02: posts the ante 50
+Hero: posts the ante 50
+P03: posts the ante 50
+P04: posts the ante 50
+P05: posts the ante 50
+P06: posts the ante 50
+P07: posts the ante 50
+P07: posts small blind 200
+P01: posts big blind 400
+*** HOLE CARDS ***
+Dealt to Hero [2c 4h]
+P02: folds
+Hero: folds
+P03: raises 800 to 1200
+P04: folds
+P05: folds
+P06: folds
+P07: folds
+P01: folds
+Uncalled bet (800) returned to P03
+P03 collected 1400 from pot
+*** SUMMARY ***
+Total pot 1400 | Rake 0
+Seat 1: P01 (big blind) folded before Flop
+Seat 2: P02 folded before Flop (didn't bet)
+Seat 3: Hero folded before Flop (didn't bet)
+Seat 4: P03 collected (1400)
+Seat 5: P04 folded before Flop (didn't bet)
+Seat 6: P05 folded before Flop (didn't bet)
+Seat 7: P06 (button) folded before Flop (didn't bet)
+Seat 8: P07 (small blind) folded before Flop
+
+PokerStars Hand #930012155481: Tournament #1878551770, €6.75+€6.75+€1.50 EUR Hold'em No Limit - Level VII (200/400) - 2025/12/04 21:05:24 CET [2025/12/04 15:05:24 ET]
+Table '1878551770 145' 8-max Seat #8 is the button
+Seat 1: P01 (24111 in chips, €10.12 bounty)
+Seat 2: P02 (8550 in chips, €6.75 bounty)
+Seat 3: Hero (9841 in chips, €6.75 bounty)
+Seat 4: P03 (17800 in chips, €6.75 bounty)
+Seat 5: P04 (22382 in chips, €10.12 bounty)
+Seat 6: P05 (5190 in chips, €6.75 bounty)
+Seat 7: P06 (9630 in chips, €6.75 bounty)
+Seat 8: P07 (8800 in chips, €6.75 bounty)
+P01: posts the ante 50
+P02: posts the ante 50
+Hero: posts the ante 50
+P03: posts the ante 50
+P04: posts the ante 50
+P05: posts the ante 50
+P06: posts the ante 50
+P07: posts the ante 50
+P01: posts small blind 200
+P02: posts big blind 400
+*** HOLE CARDS ***
+Dealt to Hero [Qh Ac]
+Hero: raises 400 to 800
+P03: folds
+P04: folds
+P05: folds
+P06: folds
+P07: folds
+P01: folds
+P02: calls 400
+*** FLOP *** [9h 4c 3s]
+P02: checks
+Hero: checks
+*** TURN *** [9h 4c 3s] [3c]
+P02: bets 1100
+Hero: folds
+Uncalled bet (1100) returned to P02
+P02 collected 2200 from pot
+P02: doesn't show hand
+*** SUMMARY ***
+Total pot 2200 | Rake 0
+Board [9h 4c 3s 3c]
+Seat 1: P01 (small blind) folded before Flop
+Seat 2: P02 (big blind) collected (2200)
+Seat 3: Hero folded on the Turn
+Seat 4: P03 folded before Flop (didn't bet)
+Seat 5: P04 folded before Flop (didn't bet)
+Seat 6: P05 folded before Flop (didn't bet)
+Seat 7: P06 folded before Flop (didn't bet)
+Seat 8: P07 (button) folded before Flop (didn't bet)
+

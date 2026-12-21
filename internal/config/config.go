@@ -94,6 +94,12 @@ type Config struct {
 	// SentFolders : dossiers couverts par le dernier envoi réussi. Un dossier absent de cette
 	// liste déclenche un envoi complet (ses fichiers anciens échappent au critère de date).
 	SentFolders []string `json:"sent_folders,omitempty"`
+	// SyncMode : dernier mode d'envoi donné par le serveur (api.SyncMode). Sert à l'affichage avant
+	// la première réponse et à repérer un changement de droits ; jamais à autoriser un envoi.
+	SyncMode string `json:"sync_mode,omitempty"`
+	// ImportConfirmed : l'utilisateur a lancé lui-même l'import unique du compte gratuit, après
+	// avoir vérifié ses dossiers.
+	ImportConfirmed bool `json:"import_confirmed,omitempty"`
 	// Account : à qui le token est relié (« MTT · email », réponse whoami), pour l'affichage.
 	// Jamais le token lui-même.
 	Account string `json:"account,omitempty"`
@@ -105,10 +111,16 @@ type Config struct {
 // avec l'ancien ne vaut rien pour lui : l'envoi suivant vérifie tout.
 func (c *Config) SetToken(t string) {
 	if t != c.Token {
-		c.LastSend, c.LastFullCheck, c.SentFolders = "", "", nil
+		c.ForgetSent()
+		c.SyncMode, c.ImportConfirmed = "", false
 	}
 	c.Token = t
 	c.TokenUnreadable = false
+}
+
+// ForgetSent : l'envoi suivant vérifie tout l'historique.
+func (c *Config) ForgetSent() {
+	c.LastSend, c.LastFullCheck, c.SentFolders = "", "", nil
 }
 
 func (c *Config) IsExcluded(path string) bool {
@@ -223,10 +235,11 @@ func Save(c *Config) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(p, b)
+	return WriteFileAtomic(p, b)
 }
 
-func writeFileAtomic(path string, data []byte) error {
+// WriteFileAtomic : fichier temporaire puis renommage, mode 0600.
+func WriteFileAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

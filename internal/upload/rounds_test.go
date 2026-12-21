@@ -25,12 +25,34 @@ type fakeServer struct {
 	failOn    int  // numéro de manifeste qui échoue (0 : jamais)
 	manifests int
 	pseudos   bool
+
+	mode     api.SyncMode // droits du compte (whoami)
+	onlyStar bool         // le manifeste répond starred_only (droits changés entre-temps)
+	finished int
+}
+
+func (f *fakeServer) CheckToken() (*api.WhoAmI, error) {
+	if f.mode == "" {
+		return &api.WhoAmI{}, nil
+	}
+	return &api.WhoAmI{Sync: &api.Sync{Mode: f.mode}}, nil
+}
+
+func (f *fakeServer) FinishImport() (*api.Sync, error) {
+	f.finished++
+	if len(f.stored) > 0 {
+		f.mode = api.SyncStarredOnly
+	}
+	return &api.Sync{Mode: f.mode}, nil
 }
 
 func (f *fakeServer) Manifest(files []hh.ScannedFile, _ []api.ManifestPseudo) (*api.ManifestResponse, error) {
 	f.manifests++
 	if f.manifests == f.failOn {
 		return nil, errors.New("network down")
+	}
+	if f.onlyStar {
+		return &api.ManifestResponse{SyncMode: api.SyncStarredOnly}, nil
 	}
 	var missing []string
 	for _, fl := range files {

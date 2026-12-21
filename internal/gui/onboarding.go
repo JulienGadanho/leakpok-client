@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/JulienGadanho/leakpok-client/internal/api"
 	"github.com/JulienGadanho/leakpok-client/internal/config"
 	"github.com/JulienGadanho/leakpok-client/internal/i18n"
 )
@@ -31,6 +32,7 @@ type onboarding struct {
 	unreadable  bool // un token chiffré était là mais ne se lit pas sur ce PC
 	tokenOK     func() bool
 	account     func() string
+	mode        func() api.SyncMode
 	folders     func() []config.Folder
 	folderRow   func(config.Folder) fyne.CanvasObject
 	addFolder   func(after func())
@@ -97,8 +99,9 @@ func (o *onboarding) welcome() fyne.CanvasObject {
 	}
 
 	content := container.NewVBox(
-		wrapped(i18n.T("LeakPok Agent sends your poker hand histories to your LeakPok account, where they are "+
-			"analysed. It reads only hand history files, nothing else on your computer."), false),
+		wrapped(i18n.T("LeakPok Agent reads your poker hand histories, and nothing else on your computer. With "+
+			"LeakFinder, it sends them to your LeakPok account to be analysed. With LeakPok Run, it sends only the "+
+			"hands you star."), false),
 		container.NewBorder(nil, nil, widget.NewLabel(i18n.T("Language")), nil, langSel),
 	)
 	if !o.canInstall {
@@ -231,8 +234,7 @@ func (o *onboarding) foldersPage() fyne.CanvasObject {
 	folders := o.folders()
 	content := container.NewVBox()
 	if len(folders) > 0 {
-		content.Add(wrapped(i18n.T("LeakPok found these folders. Their hands are sent now, then the new ones "+
-			"every 10 minutes while you play."), false))
+		content.Add(wrapped(i18n.T("LeakPok found these folders:"), false))
 		for _, f := range folders {
 			content.Add(o.folderRow(f))
 		}
@@ -245,10 +247,14 @@ func (o *onboarding) foldersPage() fyne.CanvasObject {
 		o.addFolder(func() { o.show(2) })
 	})))
 	content.Add(widget.NewSeparator())
-	content.Add(wrapped(i18n.T("The first upload sends your whole history and can take a few minutes. LeakPok then "+
-		"keeps running in the notification area, next to the clock."), true))
+	if m := o.mode(); m == api.SyncFull {
+		content.Add(wrapped(i18n.T("The first upload sends your whole history and can take a few minutes. LeakPok then "+
+			"keeps running in the notification area, next to the clock."), true))
+	} else {
+		content.Add(wrapped(whatIsSent(m), true))
+	}
 
-	start := widget.NewButtonWithIcon(i18n.T("Start the first upload"), theme.UploadIcon(), o.finish)
+	start := widget.NewButtonWithIcon(i18n.T("Start"), theme.NavigateNextIcon(), o.finish)
 	start.Importance = widget.HighImportance
 	if len(folders) == 0 {
 		start.Disable()

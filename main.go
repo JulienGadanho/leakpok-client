@@ -205,6 +205,7 @@ func cmdSend() error {
 	if err != nil {
 		return err
 	}
+	cfg.ImportConfirmed = true // demande explicite, y compris pour l'import unique d'un compte gratuit
 	res, err := upload.Run(context.Background(), cfg, upload.Progress{
 		Stage: func(msg string) { fmt.Println(msg) },
 		Chunk: func(i, n int) { fmt.Printf("Uploading chunk %d/%d… ", i, n) },
