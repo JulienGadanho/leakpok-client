@@ -24,7 +24,9 @@ import (
 	"github.com/JulienGadanho/leakpok-client/internal/hh"
 	"github.com/JulienGadanho/leakpok-client/internal/i18n"
 	"github.com/JulienGadanho/leakpok-client/internal/install"
+	"github.com/JulienGadanho/leakpok-client/internal/live"
 	"github.com/JulienGadanho/leakpok-client/internal/platform"
+	"github.com/JulienGadanho/leakpok-client/internal/starred"
 	"github.com/JulienGadanho/leakpok-client/internal/update"
 	"github.com/JulienGadanho/leakpok-client/internal/upload"
 	"github.com/JulienGadanho/leakpok-client/internal/version"
@@ -153,6 +155,11 @@ func Run(opts Options) {
 	var tokenDialog func()
 	var refreshTokenState func()
 	var sendNow func()
+	var unlinked func() // appareil délié sur le site
+
+	// Droits du compte : le dernier whoami reçu depuis le lancement (nil : pas encore).
+	var access *api.WhoAmI
+	syncMode := func() api.SyncMode { return api.SyncMode(cfg.SyncMode) }
 
 	// « Relier mon compte » (link.go). linked est complété plus bas, une fois l'affichage construit.
 	link := &linkFlow{a: a, w: w, cfg: cfg}
@@ -186,7 +193,20 @@ func Run(opts Options) {
 			return
 		}
 		sendBtn.Show()
+		sendBtn.SetText(i18n.T("Send new hands"))
+		if config.ValidToken(cfg.Token) && syncMode() == api.SyncStarredOnly {
+			// Rien d'autre que les étoiles ne part : pas de bouton d'envoi.
+			sendBtn.Hide()
+			tokenSetupBtn.Hide()
+			manualTokenBtn.Hide()
+			status.SetText(starredOnlyText(access))
+			return
+		}
 		if config.ValidToken(cfg.Token) {
+			if syncMode() == api.SyncFirstImport && !cfg.ImportConfirmed {
+				sendBtn.SetText(i18n.T("Import my history (once)"))
+				status.SetText(i18n.T("Your free account includes one import of your whole history."))
+			}
 			sendBtn.Enable()
 			tokenSetupBtn.Hide()
 			manualTokenBtn.Hide()
@@ -301,21 +321,36 @@ func Run(opts Options) {
 				if err != nil {
 					status.SetText(i18n.T("Upload interrupted."))
 					if errors.Is(err, api.ErrUnauthorized) {
-						// Appareil délié sur le site (ou token révoqué) : on oublie le token et on
-						// propose de relier à nouveau.
-						cfg.SetToken("")
-						cfg.Account = ""
+						unlinked()
+						return
+					}
+					if errors.Is(err, upload.ErrStarredOnly) {
 						config.Save(cfg)
-						refreshTokenState()
 						updateSendState()
-						dialog.ShowCustomConfirm(i18n.T("Device unlinked"), i18n.T("Link my account"), i18n.T("Close"),
-							wrapped(i18n.T("This computer is no longer linked to your LeakPok account: it was unlinked "+
-								"on the site, or its access was revoked. Link it again to resume uploads."), false),
-							func(ok bool) {
-								if ok {
-									link.Start(sendNow)
-								}
-							}, w)
+						return
+					}
+					if errors.Is(err, upload.ErrModeUnknown) {
+						updateSendState()
+						status.SetText(i18n.T("LeakPok did not say what this account may send: nothing was sent. " +
+							"The app will try again."))
+						return
+					}
+					if errors.Is(err, upload.ErrImportNotConfirmed) {
+						config.Save(cfg)
+						updateSendState()
+						if full && visible.Load() { // demandé par l'utilisateur, pas par l'envoi périodique
+							dialog.ShowCustomConfirm(i18n.T("One import included"), i18n.T("Import now"), i18n.T("Later"),
+								wrapped(i18n.T("Your free account includes one import of your whole history, with no limit "+
+									"on the number of hands. After it, only the hands you star are sent.\n\nCheck in the "+
+									"Folders tab that all your folders are listed before you start."), false),
+								func(ok bool) {
+									if ok {
+										cfg.ImportConfirmed = true
+										config.Save(cfg)
+										doSend(true)
+									}
+								}, w)
+						}
 						return
 					}
 					if errors.Is(err, api.ErrSubscriptionInactive) {
@@ -332,7 +367,11 @@ func Run(opts Options) {
 				config.Save(cfg)
 				updateSendState()
 				lastSend.SetText(lastSendText(cfg))
-				status.SetText(doneText(res))
+				if res.ImportDone {
+					status.SetText(i18n.T("Your history is imported. From now on, only the hands you star are sent."))
+				} else {
+					status.SetText(doneText(res))
+				}
 				detail.SetText(summaryText(res) + detail.Text)
 				// Pseudos à confirmer : l'analyse ne démarre qu'après, sur le site. La fenêtre
 				// s'affiche une fois par lancement et seulement si l'app est à l'écran : l'envoi
@@ -362,6 +401,95 @@ func Run(opts Options) {
 		progress,
 		detail,
 	)))
+
+	// unlinked : on oublie le token et on propose de relier à nouveau.
+	unlinked = func() {
+		if cfg.Token == "" {
+			return // déjà traité : l'envoi et la synchronisation l'apprennent chacun de leur côté
+		}
+		cfg.SetToken("")
+		cfg.Account = ""
+		config.Save(cfg)
+		refreshTokenState()
+		updateSendState()
+		dialog.ShowCustomConfirm(i18n.T("Device unlinked"), i18n.T("Link my account"), i18n.T("Close"),
+			wrapped(i18n.T("This computer is no longer linked to your LeakPok account: it was unlinked "+
+				"on the site, or its access was revoked. Link it again to resume uploads."), false),
+			func(ok bool) {
+				if ok {
+					link.Start(sendNow)
+				}
+			}, w)
+	}
+
+	// ── Onglet Mains : lecture en direct et étoiles ─────────────────────────────────────────
+	starFile, err := starred.Path()
+	if err != nil {
+		starFile = filepath.Join(os.TempDir(), "leakpok-starred.json")
+	}
+	stars, starErr := starred.Open(starFile)
+	// linkedTo : serveur et token du compte relié, lus par la goroutine de synchronisation.
+	type linkedTo struct{ base, token string }
+	var target atomic.Value
+	target.Store(linkedTo{cfg.BaseURL, cfg.Token})
+
+	var feed *live.Feed
+	var syncer *starred.Syncer
+	hands := &handsTab{
+		hands: func() []live.Hand { return feed.Hands() },
+		store: stars,
+		kick:  func() { syncer.Kick() },
+		fail:  func(err error) { showError(err, w) },
+		openRun: func() {
+			page := cfg.BaseURL + "/run/app/favoris"
+			if access != nil && access.Run != nil {
+				if u := api.SameSite(cfg.BaseURL, access.Run.FavoritesURL); u != "" {
+					page = u
+				}
+			}
+			if u, err := url.Parse(page); err == nil {
+				openURL(a, u)
+			}
+		},
+	}
+	feed = live.NewFeed(func() []config.Folder { return hh.MergeFolders(hh.Detect(), cfg.Folders, cfg.Excluded) },
+		func() { fyne.Do(hands.refresh) })
+	syncer = starred.NewSyncer(stars, starred.Hooks{
+		Remote: func() (starred.Remote, string) {
+			t := target.Load().(linkedTo)
+			return api.NewClient(t.base, t.token), t.token
+		},
+		Changed: func() { fyne.Do(hands.refresh) },
+		Access: func(token string, who *api.WhoAmI, err error) {
+			fyne.Do(func() {
+				if cfg.Token != token {
+					return
+				}
+				if errors.Is(err, api.ErrUnauthorized) {
+					unlinked()
+					return
+				}
+				if err != nil || who == nil {
+					return // hors ligne : rien ne change, l'essai suivant est déjà prévu
+				}
+				access = who
+				if !sending.Load() { // sinon l'envoi en cours applique lui-même le mode
+					before := syncMode()
+					upload.ApplyMode(cfg, who.Mode())
+					if syncMode() != before {
+						config.Save(cfg)
+						updateSendState()
+						if before == api.SyncStarredOnly {
+							sendNow() // abonnement pris : l'historique peut partir
+						}
+					}
+				}
+				hands.setAccess(who, syncMode())
+			})
+		},
+	})
+	handsView := hands.view()
+	hands.setAccess(nil, syncMode())
 
 	// ── Onglet Dossiers ─────────────────────────────────────────────────────────────────────
 	foldersIntro := widget.NewLabel(i18n.T("Folders detected automatically (« auto » badge) are " +
@@ -582,6 +710,11 @@ func Run(opts Options) {
 		default:
 			tokenState.SetText(i18n.T("Linked") + "  (" + config.MaskToken(cfg.Token) + ")")
 		}
+		if t := (linkedTo{cfg.BaseURL, cfg.Token}); target.Swap(t) != any(t) {
+			access = nil
+			hands.setAccess(nil, syncMode())
+			syncer.Kick()
+		}
 		if unlinkBtn == nil {
 			return
 		}
@@ -621,6 +754,9 @@ func Run(opts Options) {
 		updateSendState()
 		if tabs != nil {
 			tabs.SelectIndex(0)
+			if syncMode() == api.SyncStarredOnly {
+				tabs.SelectIndex(1)
+			}
 		}
 	}
 
@@ -663,6 +799,7 @@ func Run(opts Options) {
 				}
 				cfg.SetToken(t)
 				cfg.Account = who.Describe()
+				upload.ApplyMode(cfg, who.Mode())
 				if errSave := config.Save(cfg); errSave != nil {
 					done(tokenCheck{msg: errSave.Error()})
 					return
@@ -710,9 +847,7 @@ func Run(opts Options) {
 				if tabs != nil {
 					tabs.SelectIndex(0) // retour à l'essentiel une fois configuré
 				}
-				showInfo(r.title, r.msg+"\n\n"+i18n.T("Your hand histories are being sent now. The first upload sends "+
-					"your whole history and can take a while: leave the app open (it keeps running in the "+
-					"notification area)."), w)
+				showInfo(r.title, r.msg+"\n\n"+whatIsSent(syncMode()), w)
 				sendNow() // envoi complet tout de suite, sans attendre un clic ni le prochain tick
 			})
 		}, w)
@@ -830,6 +965,7 @@ func Run(opts Options) {
 
 	tabs = container.NewAppTabs(
 		container.NewTabItemWithIcon(i18n.T("Upload"), theme.UploadIcon(), sendTab),
+		container.NewTabItemWithIcon(i18n.T("Hands"), theme.ListIcon(), handsView),
 		container.NewTabItemWithIcon(i18n.T("Folders"), theme.FolderIcon(), foldersTab),
 		container.NewTabItemWithIcon(i18n.T("Settings"), theme.SettingsIcon(), settingsTab),
 	)
@@ -881,9 +1017,21 @@ func Run(opts Options) {
 			if !config.ValidToken(cfg.Token) {
 				return
 			}
-			fyne.Do(func() { doSend(full) })
+			fyne.Do(func() {
+				// Étoiles seules, ou import unique pas encore lancé : rien à envoyer d'ici. Un
+				// changement de droits arrive par la synchronisation des étoiles.
+				if syncMode() == api.SyncStarredOnly || syncMode() == api.SyncFirstImport && !cfg.ImportConfirmed {
+					return
+				}
+				doSend(full)
+			})
 		},
 	}, stopWatch)
+
+	liveCtx, stopLive := context.WithCancel(context.Background())
+	defer stopLive()
+	go feed.Run(liveCtx)
+	go syncer.Run(liveCtx)
 
 	updCtx, stopUpdater := context.WithCancel(context.Background())
 	defer stopUpdater()
@@ -996,6 +1144,7 @@ func Run(opts Options) {
 			unreadable: cfg.TokenUnreadable,
 			tokenOK:    func() bool { return config.ValidToken(cfg.Token) },
 			account:    func() string { return cfg.Account },
+			mode:       syncMode,
 			folders: func() []config.Folder {
 				return hh.MergeFolders(hh.Detect(), cfg.Folders, cfg.Excluded)
 			},
@@ -1007,6 +1156,10 @@ func Run(opts Options) {
 				w.Resize(windowSize)
 				tabs.SelectIndex(0)
 				refreshFolders()
+				if syncMode() == api.SyncStarredOnly {
+					tabs.SelectIndex(1)
+					return
+				}
 				sendNow()
 			},
 		}
@@ -1021,6 +1174,9 @@ func Run(opts Options) {
 		showWindow()
 		if opts.InstallError != nil {
 			showError(errors.New(installErrorText(opts.InstallError)), w)
+		}
+		if starErr != nil {
+			showError(errors.New(i18n.T("Your saved stars could not be read (%v). Those already sent are still on LeakPok.", starErr)), w)
 		}
 	}
 	a.Run()
@@ -1057,6 +1213,28 @@ func newError(err error, w fyne.Window) dialog.Dialog {
 }
 
 func showError(err error, w fyne.Window) { newError(err, w).Show() }
+
+// whatIsSent : ce que l'app envoie, selon les droits du compte.
+func whatIsSent(mode api.SyncMode) string {
+	switch mode {
+	case api.SyncFull:
+		return i18n.T("Your hand histories are being sent now. The first upload sends " +
+			"your whole history and can take a while: leave the app open (it keeps running in the " +
+			"notification area).")
+	case api.SyncFirstImport:
+		return i18n.T("Your free account includes one import of your whole history. After it, only the hands you star are sent.")
+	case api.SyncStarredOnly:
+		return i18n.T("Only the hands you star in the Hands tab are sent. Everything else stays on this computer.")
+	}
+	return i18n.T("LeakPok is checking what your account may send.")
+}
+
+func starredOnlyText(who *api.WhoAmI) string {
+	if who != nil && who.Sync != nil && who.Sync.Reason == "free_import_done" {
+		return i18n.T("Your free import has been used. Only the hands you star in the Hands tab are sent now.")
+	}
+	return whatIsSent(api.SyncStarredOnly)
+}
 
 func lastSendText(cfg *config.Config) string {
 	if cfg.LastSend == "" {

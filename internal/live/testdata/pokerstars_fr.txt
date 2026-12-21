@@ -1,0 +1,123 @@
+Main PokerStars n°367426981118 : Tournoi #7731345356, 15 €+30 €+5 € EUR Hold'em No Limit - Niveau XIII (2000/4000) - 12/10/2026 22:46:25 CET [12/10/2026 16:46:25 ET]
+Table '7731345356 2' 6-max Siège #5 est au bouton.
+Place 1: P01 (431038 en jetons)
+Place 2: P02 (94300 en jetons)
+Place 3: P03 (94900 en jetons)
+Place 4: Hero (50000 en jetons)
+Place 5: P04 (29938 en jetons)
+Place 6: P05 (154153 en jetons)
+P01 : met l'ante. 500
+P02 : met l'ante. 500
+P03 : met l'ante. 500
+Hero : met l'ante. 500
+P04 : met l'ante. 500
+P05 : met l'ante. 500
+P05 : met la petite blind. 2000
+P01 : met la grosse blind. 4000
+*** CARTES FERMÉES ***
+Distribuées Hero [Qs 2s]
+P02 : passe.
+P03 : relance. 4000 à 8000
+Hero : passe.
+P04 : passe.
+P05 : passe.
+P01 : suit. 4000
+*** FLOP *** [8d 7d Td]
+P01 : parole
+P03 : mise. 8000
+P01 : suit. 8000
+*** TOURNANT *** [8d 7d Td] [Ts]
+P01 : parole
+P03 : parole
+*** RIVIÈRE *** [8d 7d Td Ts] [Ad]
+P01 : parole
+P03 : mise. 8000
+P01 : suit. 8000
+*** ABATTAGE ***
+P03 : montre [Qc Jd] (une couleur, hauteur As)
+P01 : cache la main perdante.
+P03 a remporté 53000  lors du pot .
+*** SYNTHÈSE ***
+Pot total 53000 | Commission 0
+Tableau [8d 7d Td Ts Ad]
+Siège 1 : P01 (grosse blind) a caché la main perdante. [Ac 2h]
+Siège 2 : P02 s'est couché. avant Flop (n'a pas misé)
+Siège 3 : P03 a montré [Qc Jd] et a gagné (53000) avec une couleur, hauteur As
+Siège 4 : Hero s'est couché. avant Flop (n'a pas misé)
+Siège 5 : P04 (bouton) s'est couché. avant Flop (n'a pas misé)
+Siège 6 : P05 (petite blind) s'est couché. avant Flop
+
+Main PokerStars n°937262231243 : Tournoi #7731345356, 15 €+30 €+5 € EUR Hold'em No Limit - Niveau XIII (2000/4000) - 12/10/2026 22:47:40 CET [12/10/2026 16:47:40 ET]
+Table '7731345356 2' 6-max Siège #6 est au bouton.
+Place 1: P01 (406538 en jetons)
+Place 2: P02 (93800 en jetons)
+Place 3: P03 (123400 en jetons)
+Place 4: Hero (49500 en jetons)
+Place 5: P04 (29438 en jetons)
+Place 6: P05 (151653 en jetons)
+P01 : met l'ante. 500
+P02 : met l'ante. 500
+P03 : met l'ante. 500
+Hero : met l'ante. 500
+P04 : met l'ante. 500
+P05 : met l'ante. 500
+P01 : met la petite blind. 2000
+P02 : met la grosse blind. 4000
+*** CARTES FERMÉES ***
+Distribuées Hero [2d 5c]
+P03 : passe.
+Hero : passe.
+P04 : passe.
+P05 : relance. 4000 à 8000
+P01 : passe.
+P02 : passe.
+Personne n'a suivi. (4000) sont retournés à P05.
+P05 a remporté 13000  lors du pot .
+*** SYNTHÈSE ***
+Pot total 13000 | Commission 0
+Siège 1 : P01 (petite blind) s'est couché. avant Flop
+Siège 2 : P02 (grosse blind) s'est couché. avant Flop
+Siège 3 : P03 s'est couché. avant Flop (n'a pas misé)
+Siège 4 : Hero s'est couché. avant Flop (n'a pas misé)
+Siège 5 : P04 s'est couché. avant Flop (n'a pas misé)
+Siège 6 : P05 (bouton) a remporté (13000)
+
+Main PokerStars n°283956640374 : Tournoi #7731345356, 15 €+30 €+5 € EUR Hold'em No Limit - Niveau XIII (2000/4000) - 12/10/2026 22:48:16 CET [12/10/2026 16:48:16 ET]
+Table '7731345356 2' 6-max Siège #1 est au bouton.
+Place 1: P01 (404038 en jetons)
+Place 2: P02 (89300 en jetons)
+Place 3: P03 (122900 en jetons)
+Place 4: Hero (49000 en jetons)
+Place 5: P04 (28938 en jetons)
+Place 6: P05 (160153 en jetons)
+P01 : met l'ante. 500
+P02 : met l'ante. 500
+P03 : met l'ante. 500
+Hero : met l'ante. 500
+P04 : met l'ante. 500
+P05 : met l'ante. 500
+P02 : met la petite blind. 2000
+P03 : met la grosse blind. 4000
+*** CARTES FERMÉES ***
+Distribuées Hero [3s Qh]
+Hero : passe.
+P04 : passe.
+P05 : relance. 4000 à 8000
+P01 : suit. 8000
+P02 : passe.
+P03 : passe.
+*** FLOP *** [2c 5c 3h]
+P05 : mise. 18750
+P01 : passe.
+Personne n'a suivi. (18750) sont retournés à P05.
+P05 a remporté 25000  lors du pot .
+*** SYNTHÈSE ***
+Pot total 25000 | Commission 0
+Tableau [2c 5c 3h]
+Siège 1 : P01 (bouton) s'est couché. sur le Flop
+Siège 2 : P02 (petite blind) s'est couché. avant Flop
+Siège 3 : P03 (grosse blind) s'est couché. avant Flop
+Siège 4 : Hero s'est couché. avant Flop (n'a pas misé)
+Siège 5 : P04 s'est couché. avant Flop (n'a pas misé)
+Siège 6 : P05 a remporté (25000)
+

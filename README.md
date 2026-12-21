@@ -69,8 +69,22 @@ not come back. The full table is in [`internal/hh/detect.go`](internal/hh/detect
 - While linking: `POST /api/device/start` with the computer name and the agent version, then
   `POST /api/device/poll` every few seconds until you authorize or refuse on the site.
 - Once linked (or when you paste a token), the agent asks the server which account it belongs to
-  (`GET /api/hh/whoami`): masked email and format, shown in the Settings tab.
-- Right after that, and whenever you add a folder: a full check of every file. The « Send new
+  (`GET /api/hh/whoami`): masked email and format, shown in the Settings tab, and **what the account
+  may send**. The agent asks again before every upload, and sends no history if the server does not
+  answer or gives an answer it does not know:
+
+  | Account | What is sent |
+  |---|---|
+  | LeakFinder (paid) | the whole history, then the new hands, plus your stars |
+  | LeakFinder (free) | the whole history once, when you confirm it, then only the hands you star |
+  | LeakPok Run only | only the hands you star, never the list of your files |
+
+- **Starred hands** (Hands tab): the exact text of that one hand, opponents' screen names included, the
+  time of the click and, if you fill it in, the number of players left (`POST /api/run/starred`).
+  Removing the star removes the hand from your favorites (`POST /api/run/starred/remove`). Every two
+  minutes the agent reads back the changes made on the site (`GET /api/run/starred`). No calculation
+  is ever started from the agent: you start it on the site.
+- With an account that sends its history: right after that, and whenever you add a folder: a full check of every file. The « Send new
   hands » button also checks everything.
 - Then every 10 minutes, **if a file has changed** since the last successful upload, and only the
   files modified or created since then are read: a few files during a session, not the whole
@@ -85,6 +99,10 @@ not come back. The full table is in [`internal/hh/detect.go`](internal/hh/detect
   user (field `token_dpapi`): another Windows account, or a copy of the file on another computer,
   cannot read it. DPAPI does not protect against a program running under your own Windows account;
   revoking the device on the site does. The token and the linking code are never written to a log.
+
+The Hands tab reads the files your poker room is writing, every few seconds, to list the tournament
+hands of the last 12 hours. That list stays on the computer. Your stars are kept in
+`%APPDATA%\LeakPok\starred.json` until they are sent, so none is lost when you are offline.
 
 Nothing else leaves the computer: no telemetry, no other files read, no interaction with the poker
 client. The only other connection is the update check below, which goes to GitHub and sends nothing
@@ -149,10 +167,12 @@ signed by the CI. More details in [BUILD.md](BUILD.md) (in French).
 | Path | Role |
 |---|---|
 | `main.go` | Entry point: GUI by default, `send` / `detect` / `token` subcommands |
-| `internal/gui` | Fyne window (welcome screens, Upload / Folders / Settings tabs), notification area, brand theme and images |
+| `internal/gui` | Fyne window (welcome screens, Upload / Hands / Folders / Settings tabs), notification area, brand theme and images |
 | `internal/upload` | Upload sequence shared by the CLI and the GUI, automatic upload every 10 minutes |
 | `internal/hh` | Hand histories on disk: auto-detected folders, folder walk (full or incremental), format detection from the content, zips |
-| `internal/api` | HTTP client: device linking, manifest, upload, token check, retries |
+| `internal/live` | Hands read while you play: growing files, hand summary (Winamax, PokerStars in English and French) |
+| `internal/starred` | Starred hands: local list, sending, changes made on the site |
+| `internal/api` | HTTP client: device linking, account rights, manifest, upload, starred hands, token check, retries |
 | `internal/devicelink` | « Link my account » polling loop (RFC 8628) and browser address check |
 | `internal/update` | Update check on GitHub releases, download, SHA-256, signature and publisher checks, exe replacement |
 | `internal/config` | `%APPDATA%\LeakPok\config.json`, server address check, DPAPI token storage, migrations |
@@ -163,4 +183,5 @@ signed by the CI. More details in [BUILD.md](BUILD.md) (in French).
 | `internal/testutil` | Test helpers |
 
 `internal/hh/sniff.go` mirrors the format signatures used by the LeakPok server. Any change to the server
-parsers must be carried over here; `sniff_test.go` is the safeguard.
+parsers must be carried over here; `sniff_test.go` is the safeguard. `internal/live/parse.go` follows the
+server's Winamax and PokerStars parsers the same way.

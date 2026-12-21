@@ -1,0 +1,38 @@
+Winamax Poker - Tournament "ANDROMEDA" buyIn: 45€ + 5€ level: 18 - HandId: #5212579901123456789-212-1796250000 - Holdem no limit (300/1500/3000) - 2026/12/01 23:40:00 UTC
+Table: 'ANDROMEDA(1212579901)#0007' 6-max (real money) Seat #3 is the button
+Seat 1: P01 (61000, 33.75€ bounty)
+Seat 2: P02 (24500, 22.50€ bounty)
+Seat 3: P03 (88000, 56.25€ bounty)
+Seat 4: P04 (45200, 22.50€ bounty)
+Seat 5: Hero (52700, 39.38€ bounty)
+Seat 6: P05 (30100, 28.13€ bounty)
+*** ANTE/BLINDS ***
+P01 posts ante 300
+P02 posts ante 300
+P03 posts ante 300
+P04 posts ante 300
+Hero posts ante 300
+P05 posts ante 300
+P04 posts small blind 1500
+Hero posts big blind 3000
+Dealt to Hero [Ah 5h]
+*** PRE-FLOP ***
+P05 folds
+P01 folds
+P02 raises 21200 to 24200 and is all-in
+P03 folds
+P04 folds
+Hero calls 21200
+*** FLOP *** [Kd 9c 2s]
+*** TURN *** [Kd 9c 2s][7h]
+*** RIVER *** [Kd 9c 2s 7h][Jc]
+*** SHOW DOWN ***
+P02 shows [Qs Qd] (One pair : Queens)
+Hero shows [Ah 5h] (High card : Ace)
+P02 collected 51700 from pot
+*** SUMMARY ***
+Total pot 51700 | No rake
+Board: [Kd 9c 2s 7h Jc]
+Seat 2: P02 showed [Qs Qd] and won 51700 with One pair : Queens
+Seat 5: Hero (big blind) showed [Ah 5h] and lost with High card : Ace
+

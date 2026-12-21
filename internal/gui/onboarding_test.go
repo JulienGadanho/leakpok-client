@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/JulienGadanho/leakpok-client/internal/api"
 	"github.com/JulienGadanho/leakpok-client/internal/config"
 	"github.com/JulienGadanho/leakpok-client/internal/i18n"
 )
@@ -26,6 +27,7 @@ func testOnboarding(folders []config.Folder, canInstall bool) *onboarding {
 		},
 		tokenOK: func() bool { return false },
 		account: func() string { return "" },
+		mode:    func() api.SyncMode { return api.SyncStarredOnly },
 		folders: func() []config.Folder { return folders },
 		folderRow: func(f config.Folder) fyne.CanvasObject {
 			return container.NewVBox(container.NewHBox(roomBadge(f.Room),
@@ -65,13 +67,13 @@ func TestOnboardingNeedsAFolder(t *testing.T) {
 	o := testOnboarding(nil, false)
 	test.NewTempWindow(t, o.view())
 	o.show(2)
-	if b := findButton(o.body, i18n.T("Start the first upload")); b == nil || !b.Disabled() {
+	if b := findButton(o.body, i18n.T("Start")); b == nil || !b.Disabled() {
 		t.Fatal("first upload must be disabled without a folder")
 	}
 	o = testOnboarding([]config.Folder{{Room: "winamax", Path: `C:\x`}}, false)
 	test.NewTempWindow(t, o.view())
 	o.show(2)
-	if b := findButton(o.body, i18n.T("Start the first upload")); b == nil || b.Disabled() {
+	if b := findButton(o.body, i18n.T("Start")); b == nil || b.Disabled() {
 		t.Fatal("first upload must be enabled with a folder")
 	}
 }

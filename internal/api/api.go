@@ -37,6 +37,16 @@ func (e *PermanentError) Error() string {
 	return fmt.Sprintf("permanent rejection (HTTP %d): %s", e.status, e.msg)
 }
 
+// Status : code HTTP du rejet (0 : envoi annulé avant la requête).
+func (e *PermanentError) Status() int { return e.status }
+
+// RateLimitError : HTTP 429. Réessayer, mais pas avant After.
+type RateLimitError struct{ After time.Duration }
+
+func (e *RateLimitError) Error() string {
+	return fmt.Sprintf("too many requests, retry in %s", e.After)
+}
+
 type Client struct {
 	baseURL string
 	token   string
@@ -82,6 +92,9 @@ type ManifestResponse struct {
 		Room   string `json:"room"`
 		Pseudo string `json:"pseudo"`
 	} `json:"unknown_pseudos"`
+	// SyncMode : « starred_only » quand le serveur refuse l'historique (droits changés entre whoami
+	// et le manifeste). Absent sinon.
+	SyncMode SyncMode `json:"sync_mode"`
 }
 
 // UploadResponse : réponse de POST /api/hh/upload.
@@ -101,6 +114,10 @@ type WhoAmI struct {
 	Email        string `json:"email"`
 	AccountLabel string `json:"account_label"`
 	Status       string `json:"status"`
+	// Droits du compte (cf. access.go) ; nil : serveur qui ne les renvoie pas.
+	Sync    *Sync    `json:"sync"`
+	Starred *Starred `json:"starred"`
+	Run     *RunInfo `json:"run"`
 }
 
 // Describe : « j***@gmail.com · MTT », pour dire à l'utilisateur à quel compte l'app est reliée.
@@ -270,6 +287,8 @@ func (c *Client) do(r *http.Request, out any) error {
 		resp.StatusCode == http.StatusUnprocessableEntity,
 		resp.StatusCode == http.StatusBadRequest:
 		return &PermanentError{status: resp.StatusCode, msg: serverMessage(body)}
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return &RateLimitError{After: rateLimitDelay(resp.Header.Get("Retry-After"))}
 	case resp.StatusCode >= 500:
 		return fmt.Errorf("server error (HTTP %d)", resp.StatusCode) // retryable
 	case resp.StatusCode != http.StatusOK:
@@ -307,7 +326,8 @@ func (c *Client) retry(label string, fn func() error) error {
 			return err
 		}
 		var perm *PermanentError
-		if errors.As(err, &perm) {
+		var limited *RateLimitError
+		if errors.As(err, &perm) || errors.As(err, &limited) {
 			return err
 		}
 		if i < attempts {

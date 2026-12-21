@@ -39,6 +39,10 @@ type SendResult struct {
 	Received       int
 	RejectedChunks int
 	Skipped        int // modifiés pendant l'envoi : repartiront au suivant
+	// Complete : le serveur a tout ce qui a été annoncé (rien de rejeté ni de reporté).
+	Complete bool
+	// ImportDone : l'import unique du compte gratuit vient d'être fermé.
+	ImportDone     bool
 	UnknownPseudos []struct{ Room, Pseudo string }
 }
 
@@ -78,6 +82,18 @@ func Run(ctx context.Context, cfg *config.Config, prog Progress, force bool) (*S
 		return nil, errors.New("no hand history folder (auto-detect found none and the config lists none)")
 	}
 
+	return runWith(ctx, api.NewClient(cfg.BaseURL, cfg.Token), cfg, folders, prog, force)
+}
+
+func runWith(ctx context.Context, client server, cfg *config.Config, folders []config.Folder, prog Progress, force bool) (*SendResult, error) {
+	// Droits d'abord, AVANT de lire ou d'annoncer quoi que ce soit : un compte Run seul n'envoie
+	// jamais son historique, ni même la liste de ses fichiers.
+	if err := authorize(client, cfg); err != nil {
+		return nil, err
+	}
+	// Import unique : toujours tout vérifier, il ne se ferme que si tout est arrivé.
+	force = force || cfg.SyncMode == string(api.SyncFirstImport)
+
 	// Horodatage pris AVANT le scan : c'est lui qui devient LastSend. Pris à la fin (comme avant
 	// 1.0.3), un fichier modifié pendant un long premier envoi (scan + zip + upload de plusieurs
 	// minutes, souvent en jouant) avait un mtime antérieur à LastSend et n'était plus jamais
@@ -103,10 +119,10 @@ func Run(ctx context.Context, cfg *config.Config, prog Progress, force bool) (*S
 	res := &SendResult{Full: full, Scanned: len(files)}
 	if len(files) == 0 {
 		markSent(cfg, folders, started, full)
-		return res, nil
+		res.Complete = true
+		return res, finishImport(client, cfg, res)
 	}
 
-	client := api.NewClient(cfg.BaseURL, cfg.Token)
 	if err := sendRounds(ctx, client, files, pseudosFromFolders(folders), prog, res); err != nil {
 		return res, err
 	}
@@ -115,13 +131,15 @@ func Run(ctx context.Context, cfg *config.Config, prog Progress, force bool) (*S
 	// Les dossiers auto-détectés se recalculent à chaque run — les figer dans la config
 	// transformerait de l'autodetect en manuel et polluerait la liste éditable de la GUI.
 	markSent(cfg, folders, started, full)
-	return res, nil
+	return res, finishImport(client, cfg, res)
 }
 
 // server : ce que sendRounds demande au serveur (api.Client ; un faux dans les tests).
 type server interface {
 	Manifest(files []hh.ScannedFile, pseudos []api.ManifestPseudo) (*api.ManifestResponse, error)
 	Upload(ctx context.Context, zipPath string) (*api.UploadResponse, error)
+	CheckToken() (*api.WhoAmI, error)
+	FinishImport() (*api.Sync, error)
 }
 
 // maxSendRounds : garde-fou. Avec des tranches de 15 000 fichiers, 50 tours couvrent 750 000
@@ -151,6 +169,10 @@ func sendRounds(ctx context.Context, s server, files []hh.ScannedFile, pseudos [
 		if err != nil {
 			return err
 		}
+		if man.SyncMode == api.SyncStarredOnly {
+			// Droits changés depuis whoami. Rien n'est marqué comme envoyé.
+			return ErrStarredOnly
+		}
 		missing := indexMissing(files, man.Missing)
 		if round == 1 {
 			for _, p := range man.UnknownPseudos {
@@ -159,6 +181,7 @@ func sendRounds(ctx context.Context, s server, files []hh.ScannedFile, pseudos [
 			res.Missing = max(len(missing), man.MissingTotal)
 		}
 		if len(missing) == 0 {
+			res.Complete = man.MissingTotal == 0 && res.RejectedChunks == 0 && res.Skipped == 0
 			return nil
 		}
 		before := res.Received
@@ -166,6 +189,8 @@ func sendRounds(ctx context.Context, s server, files []hh.ScannedFile, pseudos [
 			return err
 		}
 		if !man.MissingTruncated || res.Received == before {
+			res.Complete = !man.MissingTruncated && res.RejectedChunks == 0 && res.Skipped == 0 &&
+				res.Received-before == len(missing)
 			return nil
 		}
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/JulienGadanho/leakpok-client/internal/config"
 	"github.com/JulienGadanho/leakpok-client/internal/devicelink"
 	"github.com/JulienGadanho/leakpok-client/internal/i18n"
+	"github.com/JulienGadanho/leakpok-client/internal/upload"
 	"github.com/JulienGadanho/leakpok-client/internal/version"
 )
 
@@ -277,13 +278,12 @@ func (l *linkFlow) success(r devicelink.Result) {
 	}
 	who := wrapped(i18n.T("Linked to %s", l.cfg.Account), false)
 	who.TextStyle = fyne.TextStyle{Bold: true}
+	what := wrapped(whatIsSent(""), true) // précisé dès que le serveur a répondu
 	ok := widget.NewButton(i18n.T("OK"), func() { l.d.Hide() })
 	ok.Importance = widget.HighImportance
 	l.screen(container.NewVBox(
 		container.NewBorder(nil, nil, widget.NewIcon(theme.ConfirmIcon()), nil, who),
-		wrapped(i18n.T("Your hand histories are being sent now. The first upload sends "+
-			"your whole history and can take a while: leave the app open (it keeps running in the "+
-			"notification area)."), true),
+		what,
 	), ok)
 
 	token, base, after := r.Token, l.cfg.BaseURL, l.after
@@ -293,9 +293,13 @@ func (l *linkFlow) success(r devicelink.Result) {
 			if l.cfg.Token != token {
 				return // délié ou remplacé entre-temps
 			}
-			if err == nil && info.Describe() != "" {
-				l.cfg.Account = info.Describe()
+			if err == nil {
+				if info.Describe() != "" {
+					l.cfg.Account = info.Describe()
+				}
+				upload.ApplyMode(l.cfg, info.Mode())
 				config.Save(l.cfg)
+				what.SetText(whatIsSent(info.Mode()))
 			}
 			l.linked()
 			if after != nil {
