@@ -13,7 +13,7 @@ import (
 // Hand : une main de tournoi, résumée pour l'affichage. Raw est le texte exact de la room, pseudos
 // compris : c'est lui, et rien d'autre, qui part au serveur quand le joueur met une étoile.
 type Hand struct {
-	UID        string // "winamax:…" ou "pokerstars:…", comme le calcule le serveur
+	UID        string // « winamax:… », « 888:… » : le même que celui calculé par le serveur
 	Room       string
 	Raw        string
 	PlayedAt   time.Time
@@ -25,13 +25,16 @@ type Hand struct {
 	StackBB    float64
 	ResultBB   float64
 	Folded     bool // le héros a passé préflop
+	Seat       Seating
+	Final      bool // table finale, reconnue pendant le tournoi (Feed)
 }
 
-// Les règles RÉPLIQUENT celles des parsers du serveur (winamax.py, pokerstars.py, pokerstars_fr.py,
-// positions.py). Une main illisible ici est simplement absente de la liste.
+// Les règles RÉPLIQUENT celles des parsers du serveur (scripts/hh_ingest/parsers et positions.py). Une main illisible ici est simplement absente de la liste.
 var (
-	headerRE = regexp.MustCompile(`(?m)^\x{FEFF}?(?:Winamax Poker - |PokerStars Hand #|Main PokerStars n°)`)
-	blankRE  = regexp.MustCompile(`\n[ \t]*\r?\n`)
+	headerRE = regexp.MustCompile(`(?m)^\x{FEFF}?(?:Winamax Poker - |PokerStars Hand #|Main PokerStars n°|` +
+		`\*\*\* HEADER \*\*\*|CoinPoker Hand #|Poker Hand #|Unibet Hand #|Game Hand #\d+ *- |` +
+		`\*{5} (?:888poker )?Hand History for Game )`)
+	blankRE = regexp.MustCompile(`\n[ \t]*\r?\n`)
 
 	dealtRE  = regexp.MustCompile(`(?m)^Dealt to (.+?) \[(\w\w) (\w\w)\]`)
 	buttonRE = regexp.MustCompile(`Seat #(\d+) is the button`)
@@ -49,21 +52,22 @@ var (
 	psUIDRE      = regexp.MustCompile(`PokerStars Hand #(\d+)`)
 	psTourRE     = regexp.MustCompile(`Tournament #(\d+), (.*?)\s*Hold'em No Limit`)
 	psDateRE     = regexp.MustCompile(`- (\d{4}/\d\d/\d\d \d{1,2}:\d\d:\d\d) ([A-Za-z]{1,5})\b`)
-	psUncalledRE = regexp.MustCompile(`(?m)^Uncalled bet \((\d+)\) returned to (.+?)\r?$`)
+	psUncalledRE = regexp.MustCompile(`(?m)^Uncalled bet \((\d+(?:\.\d+)?)\) returned to (.+?)\r?$`)
 
-	anteRE    = regexp.MustCompile(`posts (?:the )?ante (\d+)`)
-	blindRE   = regexp.MustCompile(`posts (?:small|big) blind (\d+)`)
-	raiseRE   = regexp.MustCompile(`raises \d+ to (\d+)`)
-	callBetRE = regexp.MustCompile(`(?:calls|bets) (\d+)`)
-	collectRE = regexp.MustCompile(` collected (\d+)`)
+	anteRE    = regexp.MustCompile(`posts (?:the )?ante (\d+(?:\.\d+)?)`)
+	blindRE   = regexp.MustCompile(`posts (?:the )?(?:small|big) blind (\d+(?:\.\d+)?)`)
+	raiseRE   = regexp.MustCompile(`raises \d+(?:\.\d+)? to (\d+(?:\.\d+)?)`)
+	callBetRE = regexp.MustCompile(`(?:calls|bets) (\d+(?:\.\d+)?)`)
+	collectRE = regexp.MustCompile(` collected (\d+(?:\.\d+)?)`)
 )
 
-// hasSummary : la main est allée jusqu'à son récapitulatif, donc elle est finie.
-func hasSummary(block string) int {
-	for _, m := range []string{"*** SUMMARY ***", "*** SYNTHÈSE ***"} {
-		if i := strings.Index(block, m); i >= 0 {
-			return i
-		}
+// endRE : à partir d'ici la main est jouée. PartyPoker n'écrit pas de récapitulatif, seulement les gains.
+var endRE = regexp.MustCompile(`(?m)^\*\*\* (?:SUMMARY|SYNTHÈSE|Summary) \*\*\*|^\*\* Summary \*\*|^.+ wins [\d,. ]+ chips`)
+
+// ended : où commence la fin de la main, -1 si elle est encore en cours.
+func ended(block string) int {
+	if m := endRE.FindStringIndex(block); m != nil {
+		return m[0]
 	}
 	return -1
 }
@@ -81,6 +85,22 @@ func Parse(block string) (Hand, bool) {
 		h, ok = parseStars(text)
 	case strings.HasPrefix(text, "Main PokerStars n°"):
 		h, ok = parseStars(englishStars(text))
+	case strings.HasPrefix(text, "*** HEADER ***"):
+		h, ok = parseBetclic(text)
+	case strings.HasPrefix(text, "CoinPoker Hand #"):
+		h, ok = parseCoin(text)
+	case strings.HasPrefix(text, "Poker Hand #"):
+		h, ok = parseGG(text)
+	case strings.HasPrefix(text, "Unibet Hand #"):
+		h, ok = parseUnibet(text)
+	case strings.HasPrefix(text, "Game Hand #"):
+		h, ok = parseWPN(text)
+	case strings.HasPrefix(text, "***** 888poker Hand History"):
+		h, ok = parse888(text)
+	case strings.HasPrefix(text, "***** Hand History"):
+		h, ok = parseParty(text)
+	case strings.HasPrefix(text, "<"):
+		h, ok = parseIPoker(text)
 	}
 	h.Raw = raw
 	return h, ok
@@ -89,8 +109,40 @@ func Parse(block string) (Hand, bool) {
 type seat struct {
 	num   int
 	name  string
-	stack int
+	stack float64
 }
+
+// table : ce que fill a besoin de savoir d'une main, une fois son en-tête lu.
+type table struct {
+	seats   []seat
+	bb      float64
+	preflop string          // la ligne qui ouvre le préflop
+	sep     string          // ce qui suit le pseudo dans une ligne d'action
+	out     map[string]bool // absents gardés pour les positions, mais pas servis
+	allIn   bool            // tous les sièges de seats ont été servis
+	onBB    bool            // positions comptées depuis la grosse blinde seule, comme le serveur pour cette room
+}
+
+// chips : les mouvements de jetons d'une main.
+type chips struct {
+	hero string
+	in   map[string]float64 // investi par chaque joueur, mise non suivie comprise
+	won  float64            // ramassé par le héros
+	back float64            // mise non suivie que la room dit avoir rendue au héros
+}
+
+// uncalled : ce que le héros a misé de plus que le mieux-disant des autres.
+func (c chips) uncalled() float64 {
+	best := 0.0
+	for n, v := range c.in {
+		if n != c.hero {
+			best = max(best, v)
+		}
+	}
+	return max(0, c.in[c.hero]-best)
+}
+
+func (h *Hand) result(net, bb float64) { h.ResultBB = math.Round(net/bb*100) / 100 }
 
 func parseWinamax(t string) (Hand, bool) {
 	header, _, _ := strings.Cut(t, "\n")
@@ -101,11 +153,11 @@ func parseWinamax(t string) (Hand, bool) {
 		return Hand{}, false // cash game, Omaha, récapitulatif de tournoi
 	}
 	parts := strings.Split(bl[1], "/")
-	bb := atoi(parts[len(parts)-1])
+	bb := amount(parts[len(parts)-1])
 	var seats []seat
 	head, _, _ := strings.Cut(t, "*** ANTE/BLINDS ***")
 	for _, m := range wmxSeatRE.FindAllStringSubmatch(head, -1) {
-		seats = append(seats, seat{atoi(m[1]), m[2], atoi(m[3])})
+		seats = append(seats, seat{atoi(m[1]), m[2], amount(m[3])})
 	}
 	h := Hand{UID: "winamax:" + uid[1], Room: "winamax", Tournament: tour[1]}
 	if m := wmxBuyInRE.FindStringSubmatch(header); m != nil {
@@ -114,7 +166,9 @@ func parseWinamax(t string) (Hand, bool) {
 	if m := wmxDateRE.FindStringSubmatch(header); m != nil {
 		h.PlayedAt, _ = time.ParseInLocation("2006/01/02 15:04:05", m[1], time.UTC)
 	}
-	return h, fill(&h, t, seats, bb, "*** PRE-FLOP ***", " ", nil)
+	_, ok := fill(&h, t, table{seats: seats, bb: bb, preflop: "*** PRE-FLOP ***", sep: " "})
+	h.sit(t, wmxTableRE, "", "*** ANTE/BLINDS ***")
+	return h, ok
 }
 
 func parseStars(t string) (Hand, bool) {
@@ -137,7 +191,7 @@ func parseStars(t string) (Hand, bool) {
 				continue
 			}
 		}
-		seats = append(seats, seat{atoi(m[1]), m[2], atoi(m[3])})
+		seats = append(seats, seat{atoi(m[1]), m[2], amount(m[3])})
 	}
 	h := Hand{UID: "pokerstars:" + uid[1], Room: "pokerstars", Tournament: "#" + tour[1], BuyIn: buyIn(tour[2])}
 	if m := psDateRE.FindStringSubmatch(header); m != nil {
@@ -145,24 +199,27 @@ func parseStars(t string) (Hand, bool) {
 			h.PlayedAt = at.UTC()
 		}
 	}
-	return h, fill(&h, t, seats, atoi(bl[2]), "*** HOLE CARDS ***", ":", out)
+	_, ok := fill(&h, t, table{seats: seats, bb: amount(bl[2]), preflop: "*** HOLE CARDS ***", sep: ":", out: out})
+	h.sit(t, psTableRE, tour[1], "*** HOLE CARDS ***")
+	return h, ok
 }
 
-// fill : héros, cartes, position, tapis et résultat. sep suit le pseudo dans une ligne d'action.
-func fill(h *Hand, t string, seats []seat, bb int, preflop, sep string, sitout map[string]bool) bool {
+// fill : héros, cartes, position, tapis et résultat.
+func fill(h *Hand, t string, tb table) (chips, bool) {
 	d := dealtRE.FindStringSubmatch(t)
-	head, rest, found := strings.Cut(t, preflop)
-	if d == nil || !found || bb <= 0 {
-		return false
+	head, rest, found := strings.Cut(t, tb.preflop)
+	if d == nil || !found || tb.bb <= 0 {
+		return chips{}, false
 	}
 	hero := d[1]
 	h.Hole = [2]string{d[2], d[3]}
+	c := chips{hero: hero, in: map[string]float64{}}
 
 	// actor : le pseudo le plus long qui ouvre la ligne (« Bob » et « Bob 2 » à la même table).
 	actor := func(line string) string {
 		best := ""
-		for _, s := range seats {
-			if len(s.name) > len(best) && strings.HasPrefix(line, s.name+sep) {
+		for _, s := range tb.seats {
+			if len(s.name) > len(best) && strings.HasPrefix(line, s.name+tb.sep) {
 				best = s.name
 			}
 		}
@@ -170,42 +227,45 @@ func fill(h *Hand, t string, seats []seat, bb int, preflop, sep string, sitout m
 	}
 
 	in := map[string]bool{hero: true}
-	bbName, sbPosted := "", false
-	invested, street, collected, preflopStreet := 0, 0, 0, true
+	bbName, sbPosted, preflop := "", false, true
+	street := map[string]float64{}
+	closeStreet := func() {
+		for n, v := range street {
+			c.in[n] += v
+		}
+		clear(street)
+	}
 	line := func(l string, inHead bool) {
 		a := actor(l)
 		if a == "" {
-			if hero != "" && strings.HasPrefix(l, hero+" collected ") {
-				collected += num(collectRE, l)
+			if strings.HasPrefix(l, hero+" collected ") {
+				c.won += num(collectRE, l)
 			}
 			return
 		}
-		act := " " + strings.TrimSpace(l[len(a)+len(sep):])
+		act := " " + strings.TrimSpace(l[len(a)+len(tb.sep):])
 		if strings.Contains(act, " posts ") {
 			in[a] = true
-			if strings.Contains(act, "posts big blind") && bbName == "" {
+			if strings.Contains(act, "big blind") && bbName == "" {
 				bbName = a
 			}
-			sbPosted = sbPosted || strings.Contains(act, "posts small blind")
-		} else if !inHead && preflopStreet && (strings.Contains(act, " folds") || strings.Contains(act, " calls") ||
-			strings.Contains(act, " raises") || strings.Contains(act, " checks")) {
+			sbPosted = sbPosted || strings.Contains(act, "small blind")
+		} else if !inHead && preflop && (strings.Contains(act, " folds") || strings.Contains(act, " calls") ||
+			strings.Contains(act, " raises") || strings.Contains(act, " checks") || strings.Contains(act, " bets")) {
 			in[a] = true
-		}
-		if a != hero {
-			return
 		}
 		switch {
 		case anteRE.MatchString(act):
-			invested += num(anteRE, act)
+			c.in[a] += num(anteRE, act)
 		case blindRE.MatchString(act):
-			street = num(blindRE, act)
+			street[a] = num(blindRE, act)
 		case raiseRE.MatchString(act):
-			street = num(raiseRE, act)
+			street[a] = num(raiseRE, act)
 		case callBetRE.MatchString(act):
-			street += num(callBetRE, act)
-		case collectRE.MatchString(act):
-			collected += num(collectRE, act)
-		case preflopStreet && !inHead && strings.HasPrefix(act, " folds"):
+			street[a] += num(callBetRE, act)
+		case a == hero && collectRE.MatchString(act):
+			c.won += num(collectRE, act)
+		case a == hero && preflop && !inHead && strings.HasPrefix(act, " folds"):
 			h.Folded = true
 		}
 	}
@@ -217,41 +277,42 @@ func fill(h *Hand, t string, seats []seat, bb int, preflop, sep string, sitout m
 			if strings.HasPrefix(l, "*** SUMMARY") {
 				break
 			}
-			invested, street, preflopStreet = invested+street, 0, false
+			closeStreet()
+			preflop = false
 			continue
 		}
 		line(l, false)
 	}
-	invested += street
+	closeStreet()
 	for _, m := range psUncalledRE.FindAllStringSubmatch(t, -1) {
 		if m[2] == hero {
-			collected += atoi(m[1])
+			c.back += amount(m[1])
 		}
 	}
 
 	// Positions sur les seuls joueurs servis, plus un absent qui a payé une blinde.
 	var ring []seat
-	for _, s := range seats {
-		if in[s.name] {
+	for _, s := range tb.seats {
+		if in[s.name] || tb.allIn {
 			ring = append(ring, s)
-			if !sitout[s.name] {
+			if !tb.out[s.name] {
 				h.Players++
 			}
 		}
 	}
 	slices.SortFunc(ring, func(a, b seat) int { return a.num - b.num })
 	button := 0
-	if m := buttonRE.FindStringSubmatch(head); m != nil {
+	if m := buttonRE.FindStringSubmatch(head); m != nil && !(tb.onBB && bbName != "") {
 		button = atoi(m[1])
 	}
 	i := slices.IndexFunc(ring, func(s seat) bool { return s.name == hero })
 	if i < 0 {
-		return false
+		return chips{}, false
 	}
-	h.StackBB = float64(ring[i].stack) / float64(bb)
-	h.ResultBB = math.Round(float64(collected-invested)/float64(bb)*100) / 100
-	h.Position = position(ring, i, button, bbName, sbPosted)
-	return true
+	h.StackBB = ring[i].stack / tb.bb
+	h.result(c.won+c.back-c.in[hero], tb.bb)
+	h.Position = position(ring, i, button, bbName, sbPosted || tb.onBB)
+	return c, true
 }
 
 // position du joueur i. Repère : le bouton s'il est servi, sinon la grosse blinde. Sans petite
@@ -295,7 +356,9 @@ func positionsFor(size int) []string {
 func zone(label string) *time.Location {
 	name := map[string]string{
 		"UTC": "UTC", "GMT": "UTC", "ET": "America/New_York", "EST": "America/New_York", "EDT": "America/New_York",
-		"CT": "America/Chicago", "MT": "America/Denver", "PT": "America/Los_Angeles",
+		"CT": "America/Chicago", "CST": "America/Chicago", "CDT": "America/Chicago",
+		"MT": "America/Denver", "MST": "America/Denver", "MDT": "America/Denver",
+		"PT": "America/Los_Angeles", "PST": "America/Los_Angeles", "PDT": "America/Los_Angeles",
 		"CET": "Europe/Paris", "CEST": "Europe/Paris", "WET": "Europe/Lisbon", "WEST": "Europe/Lisbon",
 		"BST": "Europe/London", "EET": "Europe/Athens", "EEST": "Europe/Athens", "MSK": "Europe/Moscow",
 		"BRT": "America/Sao_Paulo", "ART": "America/Argentina/Buenos_Aires",
@@ -314,6 +377,8 @@ func buyIn(s string) string {
 	if strings.Contains(strings.ToLower(s), "freeroll") {
 		return "Freeroll"
 	}
+	s = strings.NewReplacer("\u00a0", "", "\u202f", "").Replace(s)
+	s = plain(s) // « $1,050 » ne vaut pas 1,05
 	total := 0.0
 	nums := moneyRE.FindAllString(s, -1)
 	for _, n := range nums {
@@ -338,9 +403,14 @@ func atoi(s string) int {
 	return n
 }
 
-func num(re *regexp.Regexp, s string) int {
+func amount(s string) float64 {
+	v, _ := strconv.ParseFloat(s, 64)
+	return v
+}
+
+func num(re *regexp.Regexp, s string) float64 {
 	if m := re.FindStringSubmatch(s); m != nil {
-		return atoi(m[1])
+		return amount(m[1])
 	}
 	return 0
 }

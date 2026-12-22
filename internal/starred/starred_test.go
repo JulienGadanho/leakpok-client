@@ -27,6 +27,8 @@ type site struct {
 	status   int               // code HTTP forcé pour /api/run/starred*
 	fail     map[string]string // uid → code d'erreur
 
+	finals, limitFinals bool // tables finales : permises, plafond atteint
+
 	hands map[string]map[string]any // uid → main reçue
 	puts  int
 	calls int
@@ -43,9 +45,10 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/api/hh/whoami" {
 		reply(map[string]any{"account_label": s.account, "game_type": "mtt",
-			"sync":    map[string]any{"mode": "starred_only", "reason": "run_only"},
-			"starred": map[string]any{"enabled": s.enabled, "max_hands": s.maxHands},
-			"run":     map[string]any{"access": true}})
+			"sync": map[string]any{"mode": "starred_only", "reason": "run_only"},
+			"starred": map[string]any{"enabled": s.enabled, "max_hands": s.maxHands,
+				"final_tables": map[string]any{"enabled": s.finals, "rooms": []string{"winamax"}}},
+			"run": map[string]any{"access": true}})
 		return
 	}
 	s.calls++
@@ -65,6 +68,11 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.Method + " " + r.URL.Path {
 	case "POST /api/run/starred":
 		s.puts++
+		if len(in.Hands) > 0 && in.Hands[0]["source"] == "final_table" && s.limitFinals {
+			w.Header().Set("Retry-After", "120")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
 		if len(in.Hands) > s.maxHands {
 			w.WriteHeader(http.StatusRequestEntityTooLarge)
 			return

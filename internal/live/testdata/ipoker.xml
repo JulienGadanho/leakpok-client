@@ -1,0 +1,129 @@
+<root>
+  <general>
+    <client_version>26.5.1.13</client_version>
+    <mode>real</mode>
+    <gametype>Holdem NL</gametype>
+    <tablename>KO#4 6000€ - PKO, 2495755030</tablename>
+    <tournamentcurrency>EUR</tournamentcurrency>
+    <duration>00:40:00</duration>
+    <gamecount>40</gamecount>
+    <startdate>2026-08-30 17:12:05</startdate>
+    <currency>EUR</currency>
+    <nickname>Hero</nickname>
+    <bets>145 994</bets>
+    <wins>92 786</wins>
+    <chipsin>49 950</chipsin>
+    <chipsout>44 574</chipsout>
+    <statuspoints>0,00</statuspoints>
+    <awardpoints>0,00</awardpoints>
+    <ipoints>0,00</ipoints>
+    <tablesize>6</tablesize>
+    <tournamentcode>4410448131</tournamentcode>
+    <tournamentname>KO#4 6000€ - PKO</tournamentname>
+    <place>N/A</place>
+    <buyin>45€ + 45€ + 10€</buyin>
+    <totalbuyin>100€</totalbuyin>
+    <win>N/A</win>
+  </general>
+  <game gamecode="7231091204">
+    <general>
+      <startdate>2026-08-30 17:45:01</startdate>
+      <smallblind>400</smallblind>
+      <bigblind>800</bigblind>
+      <ante>80</ante>
+      <players>
+        <player addon="0" bet="80" chips="41 110" dealer="0" name="P01" rebuy="0" reg_code="" seat="1" win="0"/>
+        <player addon="0" bet="2 080" chips="46 654" dealer="1" name="Hero" rebuy="0" reg_code="2141222551" seat="3" win="0"/>
+        <player addon="0" bet="480" chips="94 104" dealer="0" name="P02" rebuy="0" reg_code="" seat="5" win="0"/>
+        <player addon="0" bet="5 740" chips="87 584" dealer="0" name="P03" rebuy="0" reg_code="" seat="6" win="4 880"/>
+        <player addon="0" bet="80" chips="52 595" dealer="0" name="P04" rebuy="0" reg_code="" seat="8" win="0"/>
+        <player addon="0" bet="80" chips="37 377" dealer="0" name="P05" rebuy="0" reg_code="" seat="10" win="0"/>
+      </players>
+    </general>
+    <round no="0">
+      <action no="1" player="P02" sum="80" type="15"/>
+      <action no="2" player="P03" sum="80" type="15"/>
+      <action no="3" player="P04" sum="80" type="15"/>
+      <action no="4" player="P05" sum="80" type="15"/>
+      <action no="5" player="P01" sum="80" type="15"/>
+      <action no="6" player="Hero" sum="80" type="15"/>
+      <action no="7" player="P02" sum="400" type="1"/>
+      <action no="8" player="P03" sum="800" type="2"/>
+    </round>
+    <round no="1">
+      <cards player="P01" type="Pocket">X X</cards>
+      <cards player="Hero" type="Pocket">DK HQ</cards>
+      <cards player="P02" type="Pocket">X X</cards>
+      <cards player="P03" type="Pocket">X X</cards>
+      <cards player="P04" type="Pocket">X X</cards>
+      <cards player="P05" type="Pocket">X X</cards>
+      <action no="9" player="P04" sum="0" type="0"/>
+      <action no="10" player="P05" sum="0" type="0"/>
+      <action no="11" player="P01" sum="0" type="0"/>
+      <action no="12" player="Hero" sum="2 000" type="23"/>
+      <action no="13" player="P02" sum="0" type="0"/>
+      <action no="14" player="P03" sum="1 200" type="3"/>
+    </round>
+    <round no="2">
+      <action no="15" player="P03" sum="0" type="4"/>
+      <action no="16" player="Hero" sum="0" type="4"/>
+      <cards type="Flop">D6 H5 C9</cards>
+    </round>
+    <round no="3">
+      <action no="17" player="P03" sum="3 660" type="5"/>
+      <action no="18" player="Hero" sum="0" type="0"/>
+      <cards type="Turn">H8</cards>
+    </round>
+  </game>
+  <game gamecode="5775230033">
+    <general>
+      <startdate>2026-08-30 17:45:55</startdate>
+      <smallblind>400</smallblind>
+      <bigblind>800</bigblind>
+      <ante>80</ante>
+      <players>
+        <player addon="0" bet="80" chips="41 030" dealer="0" name="P01" rebuy="0" reg_code="" seat="1" win="0"/>
+        <player addon="0" bet="80" chips="44 574" dealer="0" name="Hero" rebuy="0" reg_code="2141222551" seat="3" win="0"/>
+        <player addon="0" bet="13 782" chips="93 624" dealer="1" name="P02" rebuy="0" reg_code="" seat="5" win="0"/>
+        <player addon="0" bet="35 295" chips="90 384" dealer="0" name="P03" rebuy="0" reg_code="" seat="6" win="28 684"/>
+        <player addon="0" bet="880" chips="52 515" dealer="0" name="P04" rebuy="0" reg_code="" seat="8" win="0"/>
+        <player addon="0" bet="80" chips="37 297" dealer="0" name="P05" rebuy="0" reg_code="" seat="10" win="0"/>
+      </players>
+    </general>
+    <round no="0">
+      <action no="1" player="P03" sum="80" type="15"/>
+      <action no="2" player="P04" sum="80" type="15"/>
+      <action no="3" player="P05" sum="80" type="15"/>
+      <action no="4" player="P01" sum="80" type="15"/>
+      <action no="5" player="Hero" sum="80" type="15"/>
+      <action no="6" player="P02" sum="80" type="15"/>
+      <action no="7" player="P03" sum="400" type="1"/>
+      <action no="8" player="P04" sum="800" type="2"/>
+    </round>
+    <round no="1">
+      <cards player="P01" type="Pocket">X X</cards>
+      <cards player="Hero" type="Pocket">DK C2</cards>
+      <cards player="P02" type="Pocket">X X</cards>
+      <cards player="P03" type="Pocket">X X</cards>
+      <cards player="P04" type="Pocket">X X</cards>
+      <cards player="P05" type="Pocket">X X</cards>
+      <action no="9" player="P05" sum="0" type="0"/>
+      <action no="10" player="P01" sum="0" type="0"/>
+      <action no="11" player="Hero" sum="0" type="0"/>
+      <action no="12" player="P02" sum="1 600" type="23"/>
+      <action no="13" player="P03" sum="8 000" type="23"/>
+      <action no="14" player="P04" sum="0" type="0"/>
+      <action no="15" player="P02" sum="6 400" type="3"/>
+    </round>
+    <round no="2">
+      <action no="16" player="P03" sum="5 702" type="5"/>
+      <action no="17" player="P02" sum="5 702" type="3"/>
+      <cards type="Flop">C4 S9 C9</cards>
+    </round>
+    <round no="3">
+      <action no="18" player="P03" sum="21 513" type="5"/>
+      <action no="19" player="P02" sum="0" type="0"/>
+      <cards type="Turn">H2</cards>
+    </round>
+  </game>
+</root>

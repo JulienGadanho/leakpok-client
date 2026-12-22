@@ -1,0 +1,98 @@
+Unibet Hand #7153777596, Tournament #91352639, €225.00 + €25.00 - 1600.00/3200.00 - No Limit Hold'Em - UTC 22:44:30 2026/04/12
+Table "66313090" 6-max
+*** Seated players ***
+Seat 1: P01 (28408)
+Seat 2: P02 (136584)
+Seat 3: Hero[Unibet_0123456789abcdef] (70155)
+Seat 4: P03 (118572)
+Seat 6: P04 (14572)
+*** Blinds and button ***
+P03 has the button
+P01 posts ante 320
+P02 posts ante 320
+Hero[Unibet_0123456789abcdef] posts ante 320
+P03 posts ante 320
+P04 posts ante 320
+P04 posts small blind 1600
+P01 posts big blind 3200
+*** Hole cards ***
+Dealt to P04 [Qs 9h]
+Dealt to P01 [Ad 8h]
+Dealt in P02
+Dealt to Hero[Unibet_0123456789abcdef] [2s 4c]
+Dealt in P03
+*** Preflop ***
+P02 folds
+Hero[Unibet_0123456789abcdef] folds
+P03 folds
+P04 raises 12652 to 14252, and is all-in
+P01 calls 11052
+*** Showdown ***
+*** Flop *** [5c Ks 7s]
+*** Turn *** [5c Ks 7s] [Kc]
+*** River *** [5c Ks 7s] [Kc] [Ah]
+P01 shows [Ad 8h], Two pairs, Aces up
+P04 shows [Qs 9h], A Pair of Kings
+P01 wins 30104
+P04 finished the tournament in 13th place, and won €600.03
+*** Summary ***
+Total pot 30104
+Seat 1: P01: bet 14572 and won 30104, net result: 15532
+Seat 2: P02: bet 320 and won 0, net result: -320
+Seat 3: Hero[Unibet_0123456789abcdef]: bet 320 and won 0, net result: -320
+Seat 4: P03: bet 320 and won 0, net result: -320
+Seat 6: P04: bet 14572 and won 0, net result: -14572
+
+
+Unibet Hand #2135255607, Tournament #91352639, €225.00 + €25.00 - 1600.00/3200.00 - No Limit Hold'Em - UTC 22:50:53 2026/04/12
+Table "80777604" 6-max
+*** Seated players ***
+Seat 1: P05 (146888)
+Seat 2: P06 (249941.50)
+Seat 4: Hero[Unibet_0123456789abcdef] (77515)
+Seat 5: P02 (115688)
+Seat 6: P07 (107500)
+*** Blinds and button ***
+P06 has the button
+P05 posts ante 320
+P06 posts ante 320
+Hero[Unibet_0123456789abcdef] posts ante 320
+P02 posts ante 320
+P07 posts ante 320
+Hero[Unibet_0123456789abcdef] posts small blind 1600
+P02 posts big blind 3200
+*** Hole cards ***
+Dealt to Hero[Unibet_0123456789abcdef] [4s Qd]
+Dealt to P02 [3s Ah]
+Dealt in P07
+Dealt in P05
+Dealt to P06 [5s Kc]
+*** Preflop ***
+P07 folds
+P05 folds
+P06 raises 6400 to 6400
+Hero[Unibet_0123456789abcdef] folds
+P02 calls 3200
+*** Flop *** [Th 2c 6d]
+P02 checks
+P06 checks
+*** Turn *** [Th 2c 6d] [9c]
+P02 checks
+P06 checks
+*** River *** [Th 2c 6d] [9c] [Ac]
+P02 checks
+P06 bets 12800
+P02 calls 12800
+*** Showdown ***
+P06 shows [5s Kc], High card
+P02 shows [3s Ah], A Pair of Aces
+P02 wins 41600
+*** Summary ***
+Total pot 41600
+Seat 1: P05: bet 320 and won 0, net result: -320
+Seat 2: P06: bet 19520 and won 0, net result: -19520
+Seat 4: Hero[Unibet_0123456789abcdef]: bet 1920 and won 0, net result: -1920
+Seat 5: P02: bet 19520 and won 41600, net result: 22080
+Seat 6: P07: bet 320 and won 0, net result: -320
+
+

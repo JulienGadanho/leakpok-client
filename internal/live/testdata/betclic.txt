@@ -1,0 +1,94 @@
+*** HEADER ***
+Site: Betclic.fr
+Game Mode: Tournament
+Game Type: NL Texas Hold'em
+Tournament Type: SKO
+Game Name: FINISH THEM
+Game ID: 4HB2K9S4VJTCPRG59SCQY3YX5P
+Buy In: 50.00€
+Hand ID: 4ZWEDST7QWHHNFVRRF6E2AZRCP
+Date & Time: 2026-08-23 21:14:04 (UTC)
+Table ID: 6R4Q2NW0ADF75G2HHZE1JA1T25
+Ante: 100
+Blinds: 500/1000
+Total Pot: 4900
+Rake: 0
+*** PLAYERS ***
+Seat 1: P01 (42500, €25.00 bounty) [SB]
+Seat 2: P02 (66933, €25.00 bounty) [BB]
+Seat 3: P03 (33429, €25.00 bounty)
+Seat 4: Hero (32360, €25.00 bounty) [BTN Hero]
+*** HOLE CARDS ***
+Hero: [7s 8d]
+*** PRE-FLOP ***
+21:14:04 - P01: Posts Ante 100
+21:14:04 - P02: Posts Ante 100
+21:14:04 - P03: Posts Ante 100
+21:14:04 - Hero: Posts Ante 100
+21:14:04 - P01: Posts SB 500
+21:14:04 - P02: Posts BB 1000
+21:14:07 - P03: Folds
+21:14:14 - Hero: Folds
+21:14:19 - P01: Raises to 3500
+21:14:36 - P02: Folds
+*** SUMMARY ***
+P01 wins main pot of 4900
+
+
+*** HEADER ***
+Site: Betclic.fr
+Game Mode: Tournament
+Game Type: NL Texas Hold'em
+Tournament Type: SKO
+Game Name: IT'S TIIIIIIIME
+Game ID: 1GYPZCA3921BMBQ8KETT4FP2DM
+Buy In: 50.00€
+Hand ID: 6KZR01YMT149AA7VMSXAYJ9CX4
+Date & Time: 2026-08-23 21:15:47 (UTC)
+Table ID: 309Q1T02JMEVYXCMTVX60SNMWK
+Ante: 2400
+Blinds: 12000/24000
+Total Pot: 110400
+Rake: 0
+*** PLAYERS ***
+Seat 1: P04 (1501558, €116.25 bounty)
+Seat 2: P05 (1082648, €204.25 bounty) [BTN]
+Seat 3: Hero (801672, €74.37 bounty) [SB Hero]
+Seat 4: P06 (1160315, €118.45 bounty) [BB]
+Seat 5: P07 (694121, €104.75 bounty)
+Seat 6: P08 (661984, €47.50 bounty)
+*** HOLE CARDS ***
+Hero: [As 8c]
+P06: [7d Kd]
+*** PRE-FLOP ***
+21:15:47 - P04: Posts Ante 2400
+21:15:47 - P05: Posts Ante 2400
+21:15:47 - Hero: Posts Ante 2400
+21:15:47 - P06: Posts Ante 2400
+21:15:47 - P07: Posts Ante 2400
+21:15:47 - P08: Posts Ante 2400
+21:15:47 - Hero: Posts SB 12000
+21:15:47 - P06: Posts BB 24000
+21:15:57 - P07: Folds
+21:15:59 - P08: Folds
+21:16:01 - P04: Folds
+21:16:01 - P05: Folds
+21:16:05 - Hero: Calls 12000
+21:16:10 - P06: Checks
+*** FLOP *** [6c 5h 3d]
+21:16:15 - Hero: Checks
+21:16:19 - P06: Checks
+*** TURN *** [6c 5h 3d Td]
+21:16:26 - Hero: Checks
+21:16:31 - P06: Bets 24000
+21:16:36 - Hero: Calls 24000
+*** RIVER *** [6c 5h 3d Td Ts]
+21:16:38 - Hero: Checks
+21:16:43 - P06: Checks
+*** SHOWDOWN ***
+Hero shows [As 8c] (Pair) [Ts Td As 8c 6c]
+P06 shows [7d Kd] (Pair) [Ts Td Kd 7d 6c]
+*** SUMMARY ***
+Hero wins main pot of 110400
+
+

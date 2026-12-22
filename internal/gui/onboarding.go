@@ -33,6 +33,7 @@ type onboarding struct {
 	tokenOK     func() bool
 	account     func() string
 	mode        func() api.SyncMode
+	finals      func() bool // les tables finales partent aussi
 	folders     func() []config.Folder
 	folderRow   func(config.Folder) fyne.CanvasObject
 	addFolder   func(after func())
@@ -101,7 +102,7 @@ func (o *onboarding) welcome() fyne.CanvasObject {
 	content := container.NewVBox(
 		wrapped(i18n.T("LeakPok Agent reads your poker hand histories, and nothing else on your computer. With "+
 			"LeakFinder, it sends them to your LeakPok account to be analysed. With LeakPok Run, it sends only the "+
-			"hands you star."), false),
+			"hands you star and your final tables."), false),
 		container.NewBorder(nil, nil, widget.NewLabel(i18n.T("Language")), nil, langSel),
 	)
 	if !o.canInstall {
@@ -251,7 +252,7 @@ func (o *onboarding) foldersPage() fyne.CanvasObject {
 		content.Add(wrapped(i18n.T("The first upload sends your whole history and can take a few minutes. LeakPok then "+
 			"keeps running in the notification area, next to the clock."), true))
 	} else {
-		content.Add(wrapped(whatIsSent(m), true))
+		content.Add(wrapped(whatIsSent(m, o.finals()), true))
 	}
 
 	start := widget.NewButtonWithIcon(i18n.T("Start"), theme.NavigateNextIcon(), o.finish)

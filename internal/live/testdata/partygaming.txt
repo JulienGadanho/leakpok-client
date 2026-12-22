@@ -1,0 +1,56 @@
+***** Hand History for Game 46545362741 *****
+NL Texas Hold'em €50 EUR Buy-in Trny:447571251 Level:1  Blinds-Antes(500/1K -120) - Sunday, January 26, 21:02:08 CET 2025
+Table The Predator. 6 000€ Gtd  (447571251) Table #9 (Real Money)
+Seat 2 is the button
+Total number of players : 2/6 
+Seat 1: Hero ( 100,000 )
+Seat 2: P01 ( 100,000 )
+Trny:447571251 Level:1 
+Blinds-Antes(500/1 000 -120)
+Hero posts ante [120]
+P01 posts ante [120]
+P01 posts small blind [500].
+Hero posts big blind [1,000].
+** Dealing down cards **
+Dealt to Hero [  9h 5d ]
+P02 has joined the table.
+P01 folds
+Hero does not show cards.
+Hero wins 1,740 chips
+Game #11174238071 starts.
+
+#Game No : 11174238071 
+
+***** Hand History for Game 11174238071 *****
+NL Texas Hold'em €50 EUR Buy-in Trny:447571251 Level:1  Blinds-Antes(500/1K -120) - Sunday, January 26, 21:02:23 CET 2025
+Table The Predator. 6 000€ Gtd  (447571251) Table #9 (Real Money)
+Seat 3 is the button
+Total number of players : 3/6 
+Seat 1: Hero ( 100,620 )
+Seat 3: P02 ( 100,000 )
+Seat 2: P01 ( 99,380 )
+Trny:447571251 Level:1 
+Blinds-Antes(500/1 000 -120)
+Hero posts ante [120]
+P01 posts ante [120]
+P02 posts ante [120]
+Hero posts small blind [500].
+P01 posts big blind [1,000].
+** Dealing down cards **
+Dealt to Hero [  7d 6h ]
+P03 has joined the table.
+P02 folds
+Player P03 has been moved from table 3 to this table
+Hero calls [500]
+P01 checks
+** Dealing Flop ** [ As, 7s, Tc ]
+Hero bets [1,000]
+P04 has joined the table.
+Player P04 has been moved from table 4 to this table
+P01 folds
+Hero does not show cards.
+Hero wins 3,360 chips
+Game #54752187045 starts.
+
+#Game No : 54752187045 
+

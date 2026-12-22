@@ -1,0 +1,110 @@
+Poker Hand #TM8291808491: Tournament #590413004, $1,050 Thursday Throwdown HR Bounty, $250K GTD Hold'em No Limit - Level1(100/200(30)) - 2026/11/19 19:09:06
+Table '10' 8-max Seat #4 is the button
+Seat 1: P01 (27,410 in chips)
+Seat 2: P02 (27,210 in chips)
+Seat 3: Hero (27,750 in chips)
+Seat 4: P03 (29,700 in chips)
+Seat 5: P04 (27,210 in chips)
+Seat 6: P05 (26,910 in chips)
+Seat 7: P06 (27,410 in chips)
+Seat 8: P07 (26,400 in chips)
+P06: posts the ante 30
+P01: posts the ante 30
+P07: posts the ante 30
+Hero: posts the ante 30
+P03: posts the ante 30
+P05: posts the ante 30
+P04: posts the ante 30
+P02: posts the ante 30
+P04: posts small blind 100
+P05: posts big blind 200
+*** HOLE CARDS ***
+Dealt to P01 
+Dealt to P02 
+Dealt to Hero [8h As]
+Dealt to P03 
+Dealt to P04 
+Dealt to P05 
+Dealt to P06 
+Dealt to P07 
+P06: folds
+P07: folds
+P01: folds
+P02: folds
+Hero: raises 300 to 500
+P03: folds
+P04: folds
+P05: calls 300
+*** FLOP *** [2h Ks 2s]
+P05: checks
+Hero: bets 335
+P05: folds
+Uncalled bet (335) returned to Hero
+*** SHOWDOWN ***
+Hero collected 1,340 from pot
+*** SUMMARY ***
+Total pot 1,340 | Rake 0 | Jackpot 0 | Bingo 0 | Fortune 0 | Tax 0
+Board [2h Ks 2s]
+Seat 1: P01 folded before Flop
+Seat 2: P02 folded before Flop
+Seat 3: Hero won (1,340)
+Seat 4: P03 (button) folded before Flop
+Seat 5: P04 (small blind) folded before Flop
+Seat 6: P05 (big blind) folded on the Flop
+Seat 7: P06 folded before Flop
+Seat 8: P07 folded before Flop
+
+
+Poker Hand #TM8020840144: Tournament #590413004, $1,050 Thursday Throwdown HR Bounty, $250K GTD Hold'em No Limit - Level1(100/200(30)) - 2026/11/19 19:08:15
+Table '10' 8-max Seat #3 is the button
+Seat 1: P01 (27,440 in chips)
+Seat 2: P02 (27,240 in chips)
+Seat 3: Hero (27,780 in chips)
+Seat 4: P03 (28,790 in chips)
+Seat 5: P04 (27,440 in chips)
+Seat 6: P05 (27,440 in chips)
+Seat 7: P06 (27,440 in chips)
+Seat 8: P07 (26,430 in chips)
+P06: posts the ante 30
+P01: posts the ante 30
+P07: posts the ante 30
+Hero: posts the ante 30
+P03: posts the ante 30
+P05: posts the ante 30
+P04: posts the ante 30
+P02: posts the ante 30
+P03: posts small blind 100
+P04: posts big blind 200
+*** HOLE CARDS ***
+Dealt to P01 
+Dealt to P02 
+Dealt to Hero [3h 6h]
+Dealt to P03 
+Dealt to P04 
+Dealt to P05 
+Dealt to P06 
+Dealt to P07 
+P05: raises 300 to 500
+P06: folds
+P07: folds
+P01: folds
+P02: folds
+Hero: folds
+P03: raises 1,900 to 2,400
+P04: folds
+P05: folds
+Uncalled bet (1,900) returned to P03
+*** SHOWDOWN ***
+P03 collected 1,440 from pot
+*** SUMMARY ***
+Total pot 1,440 | Rake 0 | Jackpot 0 | Bingo 0 | Fortune 0 | Tax 0
+Seat 1: P01 folded before Flop
+Seat 2: P02 folded before Flop
+Seat 3: Hero (button) folded before Flop
+Seat 4: P03 (small blind) collected (1,440)
+Seat 5: P04 (big blind) folded before Flop
+Seat 6: P05 folded before Flop
+Seat 7: P06 folded before Flop
+Seat 8: P07 folded before Flop
+
+

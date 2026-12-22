@@ -41,6 +41,8 @@ type Entry struct {
 	PrizePool string `json:"prizepool,omitempty"`
 	RunStatus string `json:"run_status,omitempty"`
 	RunURL    string `json:"run_url,omitempty"`
+
+	Final bool `json:"final,omitempty"` // dans file.Finals
 }
 
 type file struct {
@@ -49,6 +51,10 @@ type file struct {
 	// Cursor : « next_since » du dernier relevé, par compte.
 	Cursor  map[string]string `json:"cursor,omitempty"`
 	Entries []*Entry          `json:"entries"`
+	// Finals : mains de table finale, à part des étoiles. Une fois partie, une main n'y laisse que son
+	// identifiant, pour ne pas être renvoyée.
+	Finals     []*Entry              `json:"finals,omitempty"`
+	FinalScans map[string]*finalScan `json:"final_scans,omitempty"` // par compte
 }
 
 // Store : les étoiles du compte relié. Utilisable depuis plusieurs goroutines.
@@ -57,6 +63,8 @@ type Store struct {
 
 	mu   sync.Mutex
 	data file
+	gone map[string]time.Time // retraits de cette session : une étoile remise doit être plus récente
+	lost error                // fichier présent mais illisible : ne pas l'écraser
 }
 
 // Path : à côté de config.json, donc effacé lui aussi à la désinstallation.
@@ -71,13 +79,18 @@ func Path() (string, error) {
 // Open lit path. Un fichier illisible est mis de côté (.bad) : l'app démarre avec une liste vide, et
 // err le signale.
 func Open(path string) (*Store, error) {
-	s := &Store{path: path}
+	s := &Store{path: path, gone: map[string]time.Time{}}
 	s.data.Cursor = map[string]string{}
 	b, err := os.ReadFile(path)
+	for try := 0; try < 5 && err != nil && !errors.Is(err, os.ErrNotExist); try++ {
+		time.Sleep(100 * time.Millisecond) // tenu par un antivirus
+		b, err = os.ReadFile(path)
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
 	}
 	if err != nil {
+		s.lost = err
 		return s, err
 	}
 	var d file
@@ -89,6 +102,7 @@ func Open(path string) (*Store, error) {
 		d.Cursor = map[string]string{}
 	}
 	d.Entries = slices.DeleteFunc(d.Entries, func(e *Entry) bool { return e == nil || e.UID == "" })
+	d.Finals = slices.DeleteFunc(d.Finals, func(e *Entry) bool { return e == nil || e.UID == "" })
 	s.data = d
 	return s, nil
 }
@@ -127,6 +141,9 @@ func (s *Store) find(uid string) *Entry {
 
 // save : appelé sous mu.
 func (s *Store) save() error {
+	if s.lost != nil {
+		return s.lost
+	}
 	b, err := json.MarshalIndent(&s.data, "", " ")
 	if err != nil {
 		return err
@@ -153,7 +170,7 @@ func (s *Store) Star(h live.Hand) error {
 		return nil
 	}
 	if e == nil {
-		e = &Entry{UID: h.UID, ClientRef: newRef(), Account: s.data.Account}
+		e = &Entry{UID: h.UID, ClientRef: newRef(), Account: s.data.Account, UpdatedAt: s.gone[h.UID]}
 		s.data.Entries = append(s.data.Entries, e)
 	}
 	e.Room, e.Raw = h.Room, h.Raw
@@ -246,7 +263,7 @@ func (s *Store) markTried(batch []Entry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, b := range batch {
-		if e := s.find(b.UID); e != nil {
+		if e := s.entry(b); e != nil {
 			e.Tried = true
 		}
 	}
@@ -268,7 +285,7 @@ func (s *Store) putDone(batch []Entry, results []api.StarredResult, now time.Tim
 		byRef[r.ClientRef] = r
 	}
 	for _, b := range batch {
-		e := s.find(b.UID)
+		e := s.entry(b)
 		if e == nil {
 			continue
 		}
@@ -278,15 +295,22 @@ func (s *Store) putDone(batch []Entry, results []api.StarredResult, now time.Tim
 		case !ok:
 			e.RetryAt = now.Add(retryTemporary)
 		case r.OK:
-			if r.UID != "" && r.UID != e.UID {
+			if r.UID != "" && r.UID != e.UID && !e.Final {
 				e.UID = r.UID // l'uid du serveur fait foi
 			}
 			e.Stored = true
 			if same {
 				e.Pending, e.Error = false, ""
 			}
+			if e.Final {
+				e.Raw = ""
+			}
 		case !same:
 			// Réponse à une version dépassée : la nouvelle partira.
+		case e.Final && r.Error == "final_tables_not_allowed":
+			e.RetryAt = now.Add(retryLimit) // droits en train de changer
+		case e.Final && !r.Retry:
+			e.Pending, e.Error, e.Raw = false, r.Error, "" // retirée par le joueur, ou refusée
 		case r.Error == "removed":
 			s.drop(e) // retirée entre-temps sur le site
 		case r.Retry:
@@ -305,8 +329,11 @@ func (s *Store) putDone(batch []Entry, results []api.StarredResult, now time.Tim
 func (s *Store) refuse(b Entry, code string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if e := s.find(b.UID); e != nil && e.UpdatedAt.Equal(b.UpdatedAt) {
+	if e := s.entry(b); e != nil && e.UpdatedAt.Equal(b.UpdatedAt) {
 		e.Pending, e.Error = false, code
+		if e.Final {
+			e.Raw = ""
+		}
 	}
 	return s.save()
 }
@@ -323,6 +350,7 @@ func (s *Store) removeDone(batch []Entry, results []api.StarredResult, now time.
 		switch {
 		case e == nil || !e.UpdatedAt.Equal(b.UpdatedAt): // étoile remise entre-temps
 		case done[b.UID]:
+			s.gone[e.UID] = e.UpdatedAt
 			s.drop(e)
 		default:
 			e.RetryAt = now.Add(retryTemporary)
@@ -344,9 +372,15 @@ func (s *Store) merge(p *api.StarredPage, advance bool) (complete bool, err erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	complete = advance
+	if len(p.Hands) == 0 && (p.NextSince == "" || p.NextSince == s.data.Cursor[s.data.Account]) {
+		return complete, nil // rien de neuf : pas d'écriture
+	}
 	for _, r := range p.Hands {
 		if r.UID == "" {
 			continue
+		}
+		if r.Starred != nil && !*r.Starred {
+			r.Removed = true // table finale sans étoile : pas un favori
 		}
 		e := s.find(r.UID)
 		if e == nil {
@@ -362,6 +396,7 @@ func (s *Store) merge(p *api.StarredPage, advance bool) (complete bool, err erro
 		if e.Pending {
 			complete = false
 		} else if r.Removed {
+			s.gone[e.UID] = r.UpdatedAt
 			s.drop(e)
 			continue
 		} else {

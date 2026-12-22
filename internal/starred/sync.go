@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/JulienGadanho/leakpok-client/internal/api"
+	"github.com/JulienGadanho/leakpok-client/internal/live"
 )
 
 const (
@@ -32,6 +34,8 @@ type Hooks struct {
 	Remote func() (r Remote, token string)
 	// Access : droits reçus, ou erreur (api.ErrUnauthorized : appareil délié).
 	Access func(token string, who *api.WhoAmI, err error)
+	// Finals : les nouvelles tables finales (live.Finder.Find). nil : jamais ; ok faux : pas cherché.
+	Finals func(ctx context.Context, from, checked time.Time, rooms []string, now time.Time) (hands []live.Hand, ok bool)
 	// Changed : la liste ou l'état d'une étoile a changé.
 	Changed func()
 }
@@ -41,12 +45,15 @@ type Syncer struct {
 	store *Store
 	hooks Hooks
 	kick  chan struct{}
+	stale atomic.Bool // droits à relire au prochain passage
 
 	token    string
 	who      *api.WhoAmI
 	accessAt time.Time
 	pullAt   time.Time
-	denied   bool // token refusé : silence jusqu'au prochain
+	putAt    time.Time // pas d'étoile envoyée avant (plafond atteint)
+	finalsAt time.Time // pas de table finale avant (plafond atteint)
+	denied   bool      // token refusé : silence jusqu'au prochain
 	delay    time.Duration
 }
 
@@ -62,22 +69,30 @@ func (y *Syncer) Kick() {
 	}
 }
 
+// Refresh : comme Kick, en relisant les droits du compte.
+func (y *Syncer) Refresh() {
+	y.stale.Store(true)
+	y.Kick()
+}
+
 func (y *Syncer) Run(ctx context.Context) {
 	for {
 		wait, forced := y.next(y.step(ctx, time.Now()))
-		kick := y.kick
-		if forced {
-			kick = nil // le serveur demande d'attendre : un clic n'abrège pas
-		}
 		t := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return
-		case <-kick:
-			t.Stop()
-		case <-t.C:
+		for waiting := true; waiting; {
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-y.kick:
+				// Le serveur demande d'attendre : un clic n'abrège pas, un autre compte si.
+				_, token := y.hooks.Remote()
+				waiting = forced && token == y.token
+			case <-t.C:
+				waiting = false
+			}
 		}
+		t.Stop()
 	}
 }
 
@@ -99,13 +114,19 @@ func (y *Syncer) next(err error) (wait time.Duration, forced bool) {
 func (y *Syncer) step(ctx context.Context, now time.Time) error {
 	remote, token := y.hooks.Remote()
 	if token != y.token {
+		if y.token != "" {
+			// Autre compte, ou délié : les étoiles posées d'ici là iront au prochain compte relié.
+			if err := y.store.SetAccount(""); err != nil {
+				return err
+			}
+		}
 		y.token, y.who, y.denied = token, nil, false
-		y.accessAt, y.pullAt = time.Time{}, time.Time{}
+		y.accessAt, y.pullAt, y.putAt, y.finalsAt = time.Time{}, time.Time{}, time.Time{}, time.Time{}
 	}
 	if token == "" || y.denied {
 		return nil
 	}
-	if y.who == nil || now.Sub(y.accessAt) >= accessEvery {
+	if y.stale.Swap(false) || y.who == nil || now.Sub(y.accessAt) >= accessEvery {
 		who, err := remote.CheckToken()
 		if _, cur := y.hooks.Remote(); cur != token {
 			return nil // délié ou relié à un autre compte pendant l'appel
@@ -133,6 +154,9 @@ func (y *Syncer) step(ctx context.Context, now time.Time) error {
 			y.pullAt = now
 		}
 	}
+	if err == nil {
+		err = y.finals(ctx, remote, now) // en dernier : les étoiles d'abord
+	}
 	var perm *api.PermanentError
 	switch {
 	case errors.Is(err, api.ErrUnauthorized):
@@ -145,13 +169,53 @@ func (y *Syncer) step(ctx context.Context, now time.Time) error {
 	return err
 }
 
-func (y *Syncer) push(ctx context.Context, remote Remote, now time.Time) error {
-	size := y.who.Starred.MaxHands
-	if size <= 0 || size > 100 {
-		size = 20
+// finals cherche les tables finales finies et les envoie. Un plafond atteint ne retarde pas les étoiles.
+func (y *Syncer) finals(ctx context.Context, remote Remote, now time.Time) error {
+	if y.hooks.Finals == nil || !y.who.SendsFinals() {
+		return nil
 	}
+	from, checked, on, err := y.store.finalState(now)
+	if err != nil || !on {
+		return err
+	}
+	if hands, ok := y.hooks.Finals(ctx, from, checked, y.who.Starred.FinalTables.Rooms, now); ok {
+		if err := y.store.addFinals(hands, now); err != nil {
+			return err
+		}
+	}
+	for ctx.Err() == nil && !y.finalsAt.After(now) {
+		batch := y.store.nextFinals(y.batch(), now)
+		if len(batch) == 0 {
+			return nil
+		}
+		err := y.put(ctx, remote, batch, now)
+		var limit *api.RateLimitError
+		if errors.As(err, &limit) {
+			y.finalsAt = now.Add(max(limit.After, retryTemporary))
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
+}
+
+// batch : mains par requête.
+func (y *Syncer) batch() int {
+	if n := y.who.Starred.MaxHands; n > 0 && n <= 100 {
+		return n
+	}
+	return 20
+}
+
+func (y *Syncer) push(ctx context.Context, remote Remote, now time.Time) error {
+	size := y.batch()
 	for ctx.Err() == nil {
 		put, remove := y.store.next(size, now)
+		if y.putAt.After(now) {
+			put = nil
+		}
 		if len(put) == 0 && len(remove) == 0 {
 			return nil
 		}
@@ -161,7 +225,13 @@ func (y *Syncer) push(ctx context.Context, remote Remote, now time.Time) error {
 			}
 		}
 		if len(put) > 0 {
-			if err := y.put(ctx, remote, put, now); err != nil {
+			err := y.put(ctx, remote, put, now)
+			var limit *api.RateLimitError
+			if errors.As(err, &limit) { // les retraits et le relevé continuent
+				y.putAt = now.Add(max(limit.After, firstRetry))
+				continue
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -177,7 +247,7 @@ func (y *Syncer) put(ctx context.Context, remote Remote, batch []Entry, now time
 	hands := make([]api.StarredHand, len(batch))
 	for i, e := range batch {
 		hands[i] = api.StarredHand{ClientRef: e.ClientRef, Room: e.Room, RawText: e.Raw,
-			StarredAt: e.StarredAt, UpdatedAt: e.UpdatedAt, PlayersSet: e.PlayersSet, PlayersLeft: e.PlayersLeft}
+			StarredAt: e.StarredAt, UpdatedAt: e.UpdatedAt, PlayersSet: e.PlayersSet, PlayersLeft: e.PlayersLeft, Final: e.Final}
 	}
 	res, err := remote.PutStarred(ctx, hands)
 	var perm *api.PermanentError

@@ -278,7 +278,7 @@ func (l *linkFlow) success(r devicelink.Result) {
 	}
 	who := wrapped(i18n.T("Linked to %s", l.cfg.Account), false)
 	who.TextStyle = fyne.TextStyle{Bold: true}
-	what := wrapped(whatIsSent(""), true) // précisé dès que le serveur a répondu
+	what := wrapped(whatIsSent("", false), true) // précisé dès que le serveur a répondu
 	ok := widget.NewButton(i18n.T("OK"), func() { l.d.Hide() })
 	ok.Importance = widget.HighImportance
 	l.screen(container.NewVBox(
@@ -299,7 +299,7 @@ func (l *linkFlow) success(r devicelink.Result) {
 				}
 				upload.ApplyMode(l.cfg, info.Mode())
 				config.Save(l.cfg)
-				what.SetText(whatIsSent(info.Mode()))
+				what.SetText(whatIsSent(info.Mode(), info.SendsFinals()))
 			}
 			l.linked()
 			if after != nil {

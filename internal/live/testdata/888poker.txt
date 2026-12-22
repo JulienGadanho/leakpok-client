@@ -1,0 +1,103 @@
+#Game No : 718885115
+***** 888poker Hand History for Game 718885115 *****
+50/100 Blinds No Limit Holdem - *** 29 07 2026 18:31:58
+Tournament #545023172 $100 + $9 - Table #3 8 Max (Real Money)
+Seat 7 is the button
+Total number of players : 7
+Seat 1: P01 ( 4,673 )
+Seat 2: P02 ( 4,265 )
+Seat 3: P03 ( 6,699 )
+Seat 5: Hero ( 5,000 )
+Seat 7: P04 ( 9,567 )
+Seat 8: P05 ( 4,269 )
+Seat 10: P06 ( 6,051 )
+P01 posts ante [15]
+P02 posts ante [15]
+P04 posts ante [15]
+P05 posts ante [15]
+P06 posts ante [15]
+P03 posts ante [15]
+Hero posts ante [15]
+P05 posts small blind [50]
+P06 posts big blind [100]
+** Dealing down cards **
+Dealt to Hero [ Ad, 7c ]
+P01 folds
+P02 folds
+P03 folds
+Hero raises [200]
+P04 folds
+P05 calls [150]
+P06 calls [100]
+** First runout **
+** Dealing flop ** [ 3c, 6d, 4h ]
+P05 checks
+P06 checks
+Hero checks
+** Dealing turn ** [ Ts ]
+P05 checks
+P06 checks
+Hero bets [468]
+P05 calls [468]
+P06 folds
+** Dealing river ** [ 6c ]
+P05 bets [820]
+Hero folds
+** Summary **
+P05 did not show his hand
+First runout P05 collected [ 1,641 ]
+
+
+#Game No : 340249871
+***** 888poker Hand History for Game 340249871 *****
+50/100 Blinds No Limit Holdem - *** 29 07 2026 18:35:33
+Tournament #545023172 $100 + $9 - Table #3 8 Max (Real Money)
+Seat 1 is the button
+Total number of players : 7
+Seat 1: P01 ( 9,261 )
+Seat 2: P02 ( 4,120 )
+Seat 3: P03 ( 6,654 )
+Seat 5: Hero ( 4,287 )
+Seat 7: P04 ( 9,777 )
+Seat 8: P05 ( 669 )
+Seat 10: P06 ( 5,756 )
+P01 posts ante [15]
+P02 posts ante [15]
+P04 posts ante [15]
+P05 posts ante [15]
+P06 posts ante [15]
+P03 posts ante [15]
+Hero posts ante [15]
+P02 posts small blind [50]
+P03 posts big blind [100]
+** Dealing down cards **
+Dealt to Hero [ As, 8s ]
+Hero raises [200]
+P04 calls [200]
+P05 folds
+P06 folds
+P01 folds
+P02 calls [150]
+P03 calls [100]
+** First runout **
+** Dealing flop ** [ 4c, Jc, 5h ]
+P02 checks
+P03 checks
+Hero checks
+P04 checks
+** Dealing turn ** [ 5d ]
+P02 checks
+P03 bets [298]
+Hero folds
+P04 folds
+P02 calls [298]
+** Dealing river ** [ 6s ]
+P02 checks
+P03 bets [630]
+P02 calls [630]
+** Summary **
+P03 shows [ Kc, Js ]
+P02 mucks [ 9c, 9d ]
+First runout P03 collected [ 2,761 ]
+
+

@@ -76,9 +76,14 @@ not come back. The full table is in [`internal/hh/detect.go`](internal/hh/detect
   | Account | What is sent |
   |---|---|
   | LeakFinder (paid) | the whole history, then the new hands, plus your stars |
-  | LeakFinder (free) | the whole history once, when you confirm it, then only the hands you star |
-  | LeakPok Run only | only the hands you star, never the list of your files |
+  | LeakFinder (free) | the whole history once, when you confirm it, then only the hands you star and your final tables |
+  | LeakPok Run only | the hands you star and your final tables, never the list of your files |
 
+- **Final tables** (accounts that do not send everything, when the site accepts them): about 15 minutes after a
+  tournament ends, the text of each hand you played at its final table, opponents' screen names included
+  (`POST /api/run/starred`, `source: final_table`). On by default; turn it off in Settings. What you played before it
+  was first turned on (beyond the last 12 hours), or while it was off, is never sent. The site detects final tables
+  itself for accounts that send everything.
 - **Starred hands** (Hands tab): the exact text of that one hand, opponents' screen names included, the
   time of the click and, if you fill it in, the number of players left (`POST /api/run/starred`).
   Removing the star removes the hand from your favorites (`POST /api/run/starred/remove`). Every two
@@ -102,7 +107,26 @@ not come back. The full table is in [`internal/hh/detect.go`](internal/hh/detect
 
 The Hands tab reads the files your poker room is writing, every few seconds, to list the tournament
 hands of the last 12 hours. That list stays on the computer. Your stars are kept in
-`%APPDATA%\LeakPok\starred.json` until they are sent, so none is lost when you are offline.
+`%APPDATA%\LeakPok\starred.json` until they are sent, so none is lost when you are offline. Rooms that do
+not save each hand on the computer while you play cannot be listed.
+
+**Small icon above the tables.** Click it to list your last tournament hands (five at a time, scroll for
+older ones) and star one without opening the agent; click it again to close the list.
+Starring a tournament hand (not a spin) asks how many players are left: type the number, or skip. The field
+takes the keyboard only once clicked, and gives it back to the table. Another button opens the
+agent in a larger window on its Hands tab. The icon appears with
+your first finished hand, hides after 8 minutes without a new one, and
+does not take the keyboard from the table otherwise. One box at the top of the Hands tab turns it on (default) or
+off: nothing on the icon itself closes it. Ctrl + Shift + F opens or closes the list; the Settings tab changes the
+shortcut. It shows only your own cards,
+position and stack, with the room and tournament name: nothing about opponents, no advice. The shortcut is registered with Windows
+(`RegisterHotKey`): the agent does not see what you type.
+
+- GGPoker and CoinPoker restrict third-party tools at the tables: their hands stay in the Hands tab and
+  never open or appear in the small window.
+- PokerStars forbids ICM calculations while its software is open: the agent does not open LeakPok Run
+  until you close it.
+- Room rules change. Check those of your room before using the window.
 
 Nothing else leaves the computer: no telemetry, no other files read, no interaction with the poker
 client. The only other connection is the update check below, which goes to GitHub and sends nothing
@@ -170,7 +194,7 @@ signed by the CI. More details in [BUILD.md](BUILD.md) (in French).
 | `internal/gui` | Fyne window (welcome screens, Upload / Hands / Folders / Settings tabs), notification area, brand theme and images |
 | `internal/upload` | Upload sequence shared by the CLI and the GUI, automatic upload every 10 minutes |
 | `internal/hh` | Hand histories on disk: auto-detected folders, folder walk (full or incremental), format detection from the content, zips |
-| `internal/live` | Hands read while you play: growing files, hand summary (Winamax, PokerStars in English and French) |
+| `internal/live` | Hands read while you play: growing files, hand summary (every room LeakPok imports) |
 | `internal/starred` | Starred hands: local list, sending, changes made on the site |
 | `internal/api` | HTTP client: device linking, account rights, manifest, upload, starred hands, token check, retries |
 | `internal/devicelink` | « Link my account » polling loop (RFC 8628) and browser address check |
@@ -178,10 +202,10 @@ signed by the CI. More details in [BUILD.md](BUILD.md) (in French).
 | `internal/config` | `%APPDATA%\LeakPok\config.json`, server address check, DPAPI token storage, migrations |
 | `internal/install` | Self-installation, shortcuts, Installed apps entry, uninstall |
 | `internal/i18n` | English, French and Spanish texts, Windows language detection |
-| `internal/platform` | Start with Windows (`Run` key), single instance, restart |
+| `internal/platform` | Start with Windows (`Run` key), single instance, restart, window kept above the tables, global shortcut |
 | `internal/version` | Version number, checked against the tag at release time |
 | `internal/testutil` | Test helpers |
 
 `internal/hh/sniff.go` mirrors the format signatures used by the LeakPok server. Any change to the server
 parsers must be carried over here; `sniff_test.go` is the safeguard. `internal/live/parse.go` follows the
-server's Winamax and PokerStars parsers the same way.
+server's parsers the same way, with `rooms.go` for the rooms other than Winamax and PokerStars.

@@ -1,0 +1,98 @@
+CoinPoker Hand #241092820401: NLH (3,000/6,000/1,000) 2026/11/21 18:32:32 CET
+Tournament 'PGT-H: ₮215 Cold Open 6-Max' '725812' 6-max Seat #2 is the button
+Seat 1: P001 (102,000 in chips)
+Seat 2: P002 (146,762.18 in chips)
+Seat 3: Hero (195,000 in chips)
+Seat 4: P003 (100,000 in chips)
+Seat 5: P004 (433,033.60 in chips)
+Seat 6: P005 (100,000 in chips)
+P001: posts ante 1,000
+P002: posts ante 1,000
+Hero: posts ante 1,000
+P003: posts ante 1,000
+P004: posts ante 1,000
+P005: posts ante 1,000
+Hero: posts small blind 3,000
+P003: posts big blind 6,000
+*** HOLE CARDS ***
+Dealt to P001
+Dealt to P002
+Dealt to Hero [6h 2s]
+Dealt to P003
+Dealt to P004
+Dealt to P005
+P004: folds
+P005: folds
+P001: raises 6,000 to 12,000
+P002: folds
+Hero: folds
+P003: ALLIN 93,000
+P001: calls 87,000
+*** FLOP *** [Ks 8h 5c]
+*** TURN *** [Ks 8h 5c] [Ts]
+*** RIVER *** [Ks 8h 5c Ts] [4s]
+*** SHOWDOWN ***
+P003: shows [Ac 8c] (One Pair)
+P003 collected 207,000 from pot
+P001: shows [7c 7d] (One Pair)
+*** SUMMARY ***
+Total pot 207,000
+Board [ Ks 8h 5c Ts 4s ]
+Game ended: 2026/11/21 18:33:11 CET
+Seat 1: P001 showed [7c 7d] and lost with One Pair
+Seat 2: P002 folded before Flop (didn't bet)
+Seat 3: Hero folded before Flop (didn't bet)
+Seat 4: P003 showed [Ac 8c] and won (207,000) with One Pair
+Seat 5: P004 folded before Flop (didn't bet)
+Seat 6: P005 folded before Flop (didn't bet)
+
+
+CoinPoker Hand #320071441563: NLH (800/1,600/240) 2026/11/21 18:32:57 CET
+Tournament 'PGT Side: ₮125 Big Weekender [1G]' '225423' 7-max Seat #5 is the button
+Seat 1: Hero (31,253.15 in chips)
+Seat 2: P006 (45,893 in chips)
+Seat 3: P007 (129,309.65 in chips)
+Seat 4: P008 (57,177.40 in chips)
+Seat 5: P009 (33,659.37 in chips)
+Seat 6: P010 (41,857 in chips)
+Seat 7: P011 (96,025.31 in chips)
+Hero: posts ante 240
+P006: posts ante 240
+P007: posts ante 240
+P008: posts ante 240
+P009: posts ante 240
+P010: posts ante 240
+P011: posts ante 240
+P010: posts small blind 800
+P011: posts big blind 1,600
+*** HOLE CARDS ***
+Dealt to Hero [5h 3c]
+Dealt to P006
+Dealt to P007
+Dealt to P008
+Dealt to P009
+Dealt to P010
+Dealt to P011
+Hero: folds
+P006: raises 1,600 to 3,200
+P007: folds
+P008: folds
+P009: folds
+P010: folds
+P011: folds
+P006: RETURN 1,600
+*** SHOWDOWN ***
+P006 collected 5,680 from pot
+*** SUMMARY ***
+Total pot 5,680
+Board [  ]
+Game ended: 2026/11/21 18:33:50 CET
+Seat 1: Hero folded before Flop (didn't bet)
+Seat 2: P006 won (5,680)
+Seat 3: P007 folded before Flop (didn't bet)
+Seat 4: P008 folded before Flop (didn't bet)
+Seat 5: P009 folded before Flop (didn't bet)
+Seat 6: P010 folded before Flop (didn't bet)
+Seat 7: P011 folded before Flop (didn't bet)
+
+

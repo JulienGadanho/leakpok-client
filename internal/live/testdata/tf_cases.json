@@ -1,0 +1,2223 @@
+{
+ "_about": "Shared test cases for the final table (TF) detector: server scripts/hh_ingest/tf.py detect() and the LeakPok app. Ticket #992. Invented player names only. Generated from scripts/hh_ingest/tests/test_tf.py; checked by scripts/hh_ingest/tests/test_tf_cases.py.",
+ "format": {
+  "hand": "one hand of the hero in the tournament, in time order: max_seats (table size in the header), table (table number as written), seated (players seated in the hand; only set differences matter), avg_stack (average stack in chips, R3 only)",
+  "case": "room (winamax | pokerstars | gg), tournament_name, final_place (null = unknown; from the summary or the hand), entries and start_stack (R3 only), summary_mode ('sng' for a Sit & Go summary)",
+  "expected": "rule: R1 | R2 | R3 | PLACE | exclu_3max | exclu_day1 | exclu_sng | aucun ; first_tf_hand: 0-based index of the first final-table hand (null if none) ; sure: R1, R2 or PLACE ; sent_by_app: the app sends only sure final tables",
+  "exclusions_outside_detect": "excluded before detect(): satellites (satellite_names below, or summary type qualifier / satellite / win your seat, or a ticket prize without cash), tournaments without a numeric tournament id, rooms other than winamax / pokerstars / gg"
+ },
+ "constants": {
+  "regex_flags": "case-insensitive",
+  "R2_RUN": 3,
+  "R3_K": 1.5,
+  "DAY1_REGEX": "\\b(day|jour)\\s*1|flight",
+  "SATELLITE_REGEX": "satel|qualif|ticket|\\blast\\s+chance\\b|\\bsat\\b|\\bsteps?\\b|→|->|\\bfreeroll\\s+vers\\b",
+  "SATELLITE_REGEX_POKERSTARS": "\\bto\\s+the\\b"
+ },
+ "cases": [
+  {
+   "id": "r1_extra_seat",
+   "note": "R1: a 7th seat appears on a 6-max tournament",
+   "room": "winamax",
+   "tournament_name": "MONSTER STACK",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "12",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "12",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "12",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "12",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "12",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "12",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "12",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "12",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "12",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "12",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 7,
+     "table": "35",
+     "seated": [
+      "P100",
+      "P101",
+      "P102",
+      "P103",
+      "P104",
+      "P105",
+      "P106"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 7,
+     "table": "35",
+     "seated": [
+      "P100",
+      "P101",
+      "P102",
+      "P103",
+      "P104",
+      "P105",
+      "P106"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 7,
+     "table": "35",
+     "seated": [
+      "P100",
+      "P101",
+      "P102",
+      "P103",
+      "P104",
+      "P105",
+      "P106"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 7,
+     "table": "35",
+     "seated": [
+      "P100",
+      "P101",
+      "P102",
+      "P103",
+      "P104",
+      "P105",
+      "P106"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 7,
+     "table": "35",
+     "seated": [
+      "P100",
+      "P101",
+      "P102",
+      "P103",
+      "P104",
+      "P105",
+      "P106"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "R1",
+    "first_tf_hand": 10,
+    "sure": true,
+    "sent_by_app": true,
+    "labels": {
+     "yes": 5,
+     "uncertain": 0,
+     "no": 10
+    }
+   }
+  },
+  {
+   "id": "r1_beats_day1",
+   "note": "R1 wins even on a Day 1 name",
+   "room": "pokerstars",
+   "tournament_name": "Main Event DAY 1B",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 8,
+     "table": "3",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 8,
+     "table": "3",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 8,
+     "table": "3",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 8,
+     "table": "3",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 9,
+     "table": "1",
+     "seated": [
+      "P20",
+      "P21",
+      "P22",
+      "P23",
+      "P24",
+      "P25",
+      "P26",
+      "P27",
+      "P28"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 9,
+     "table": "1",
+     "seated": [
+      "P20",
+      "P21",
+      "P22",
+      "P23",
+      "P24",
+      "P25",
+      "P26",
+      "P27",
+      "P28"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 9,
+     "table": "1",
+     "seated": [
+      "P20",
+      "P21",
+      "P22",
+      "P23",
+      "P24",
+      "P25",
+      "P26",
+      "P27",
+      "P28"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "R1",
+    "first_tf_hand": 4,
+    "sure": true,
+    "sent_by_app": true,
+    "labels": {
+     "yes": 3,
+     "uncertain": 0,
+     "no": 4
+    }
+   }
+  },
+  {
+   "id": "r2_last_arrival",
+   "note": "R2: single table, 3 hands in a row at <= ceil(base/2) seated after the last arrival",
+   "room": "winamax",
+   "tournament_name": "COFFEE TIME",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P50"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P50"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P50"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P50"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "R2",
+    "first_tf_hand": 7,
+    "sure": true,
+    "sent_by_app": true,
+    "labels": {
+     "yes": 4,
+     "uncertain": 0,
+     "no": 7
+    }
+   }
+  },
+  {
+   "id": "r2_heads_up",
+   "note": "R2: heads-up on the last table",
+   "room": "gg",
+   "tournament_name": "X",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "4",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "R2",
+    "first_tf_hand": 5,
+    "sure": true,
+    "sent_by_app": true,
+    "labels": {
+     "yes": 1,
+     "uncertain": 0,
+     "no": 5
+    }
+   }
+  },
+  {
+   "id": "r2_not_enough_short_hands",
+   "note": "Only 2 short-handed hands (table breaking): no final table",
+   "room": "winamax",
+   "tournament_name": "X",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "5",
+     "seated": [
+      "P01",
+      "P02",
+      "P03"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "5",
+     "seated": [
+      "P01",
+      "P02",
+      "P03"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "aucun",
+    "first_tf_hand": null,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 0,
+     "no": 7
+    }
+   }
+  },
+  {
+   "id": "r3_table0_uncertain",
+   "note": "R3 (Winamax only): table #0, uncertain, never sent by the app",
+   "room": "winamax",
+   "tournament_name": "X",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "R3",
+    "first_tf_hand": 5,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 4,
+     "no": 5
+    }
+   }
+  },
+  {
+   "id": "r3_entries_estimate_no",
+   "note": "R3 with entries: 20 players left estimated > 1.5 x 7: no",
+   "room": "winamax",
+   "tournament_name": "X",
+   "final_place": null,
+   "entries": 100,
+   "start_stack": 20000,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 100000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 100000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 100000.0
+    }
+   ],
+   "expected": {
+    "rule": "aucun",
+    "first_tf_hand": null,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 0,
+     "no": 8
+    }
+   }
+  },
+  {
+   "id": "r3_entries_estimate_yes",
+   "note": "R3 with entries: 6 players left estimated: uncertain",
+   "room": "winamax",
+   "tournament_name": "X",
+   "final_place": null,
+   "entries": 30,
+   "start_stack": 20000,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 100000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 100000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 100000.0
+    }
+   ],
+   "expected": {
+    "rule": "R3",
+    "first_tf_hand": 5,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 3,
+     "no": 5
+    }
+   }
+  },
+  {
+   "id": "r3_winamax_only",
+   "note": "R3 does not exist outside Winamax",
+   "room": "pokerstars",
+   "tournament_name": "X",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "aucun",
+    "first_tf_hand": null,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 0,
+     "no": 9
+    }
+   }
+  },
+  {
+   "id": "place_decides",
+   "note": "Known final place <= base seats: final table from the last arrival",
+   "room": "winamax",
+   "tournament_name": "X",
+   "final_place": 4,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "PLACE",
+    "first_tf_hand": 5,
+    "sure": true,
+    "sent_by_app": true,
+    "labels": {
+     "yes": 4,
+     "uncertain": 0,
+     "no": 5
+    }
+   }
+  },
+  {
+   "id": "place_too_far",
+   "note": "Final place >= base + 2: the uncertain case falls back to no",
+   "room": "winamax",
+   "tournament_name": "X",
+   "final_place": 9,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "0",
+     "seated": [
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "aucun",
+    "first_tf_hand": null,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 0,
+     "no": 9
+    }
+   }
+  },
+  {
+   "id": "excl_day1",
+   "note": "Day 1 without R1: excluded (end of day)",
+   "room": "winamax",
+   "tournament_name": "W SERIES #12 - DAY 1C",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P03"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P03"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P03"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P03"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "exclu_day1",
+    "first_tf_hand": null,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 0,
+     "no": 9
+    }
+   }
+  },
+  {
+   "id": "excl_flight",
+   "note": "Flight without R1: excluded",
+   "room": "winamax",
+   "tournament_name": "Flight B",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P03"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P03"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P03"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02",
+      "P03"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "exclu_day1",
+    "first_tf_hand": null,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 0,
+     "no": 9
+    }
+   }
+  },
+  {
+   "id": "excl_3max",
+   "note": "3-max tournament: excluded",
+   "room": "winamax",
+   "tournament_name": "SPACE KO",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 3,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 3,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 3,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 3,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 3,
+     "table": "9",
+     "seated": [
+      "P00",
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 3,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 3,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 3,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 3,
+     "table": "2",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "exclu_3max",
+    "first_tf_hand": null,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 0,
+     "no": 9
+    }
+   }
+  },
+  {
+   "id": "excl_heads_up",
+   "note": "Heads-up tournament (2 seats): excluded",
+   "room": "winamax",
+   "tournament_name": "X",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [
+    {
+     "max_seats": 2,
+     "table": "7",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 2,
+     "table": "7",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 2,
+     "table": "7",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 2,
+     "table": "7",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 2,
+     "table": "7",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 2,
+     "table": "7",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "exclu_3max",
+    "first_tf_hand": null,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 0,
+     "no": 6
+    }
+   }
+  },
+  {
+   "id": "excl_sng",
+   "note": "Sit & Go (summary mode sng): excluded",
+   "room": "winamax",
+   "tournament_name": "X",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": "sng",
+   "hands": [
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P00",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    },
+    {
+     "max_seats": 6,
+     "table": "1",
+     "seated": [
+      "P01",
+      "P02"
+     ],
+     "avg_stack": 10000.0
+    }
+   ],
+   "expected": {
+    "rule": "exclu_sng",
+    "first_tf_hand": null,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 0,
+     "no": 8
+    }
+   }
+  },
+  {
+   "id": "empty",
+   "note": "No hand",
+   "room": "winamax",
+   "tournament_name": "X",
+   "final_place": null,
+   "entries": null,
+   "start_stack": null,
+   "summary_mode": null,
+   "hands": [],
+   "expected": {
+    "rule": "aucun",
+    "first_tf_hand": null,
+    "sure": false,
+    "sent_by_app": false,
+    "labels": {
+     "yes": 0,
+     "uncertain": 0,
+     "no": 0
+    }
+   }
+  }
+ ],
+ "satellite_names": [
+  {
+   "name": "Mega Sat W Series #48 MASTER CHAMPIONSHIP",
+   "room": "winamax",
+   "satellite": true
+  },
+  {
+   "name": "Qualif. Ticket 20€",
+   "room": "winamax",
+   "satellite": true
+  },
+  {
+   "name": "Hit&Run Ticket 50€",
+   "room": "winamax",
+   "satellite": true
+  },
+  {
+   "name": "Satellite Finale WiPT",
+   "room": "winamax",
+   "satellite": true
+  },
+  {
+   "name": "Turbo SAT BATTLE ROYALE",
+   "room": "winamax",
+   "satellite": true
+  },
+  {
+   "name": "Last Chance HIGHROLLER",
+   "room": "winamax",
+   "satellite": true
+  },
+  {
+   "name": "Freeroll vers le Main Event",
+   "room": "winamax",
+   "satellite": true
+  },
+  {
+   "name": "Steps 2",
+   "room": "winamax",
+   "satellite": true
+  },
+  {
+   "name": "Sit → WPO",
+   "room": "winamax",
+   "satellite": true
+  },
+  {
+   "name": "Bounty Builder to the Sunday Million",
+   "room": "pokerstars",
+   "satellite": true
+  },
+  {
+   "name": "MYSTERY KO",
+   "room": "winamax",
+   "satellite": false
+  },
+  {
+   "name": "Monster Stack",
+   "room": "winamax",
+   "satellite": false
+  },
+  {
+   "name": "HIGHROLLER",
+   "room": "winamax",
+   "satellite": false
+  },
+  {
+   "name": "GRAVITY - ROAD TO WINAMAX SERIES 1000 €",
+   "room": "winamax",
+   "satellite": false
+  },
+  {
+   "name": "SAPPHIRE MYSTERY",
+   "room": "winamax",
+   "satellite": false
+  },
+  {
+   "name": "Starting Block WiPT",
+   "room": "winamax",
+   "satellite": false
+  },
+  {
+   "name": "SATURDAY NIGHT",
+   "room": "winamax",
+   "satellite": false
+  }
+ ],
+ "tournament_ids": [
+  {
+   "tournament_id": "5759535916",
+   "eligible": true
+  },
+  {
+   "tournament_id": "No Limit Hold'em",
+   "eligible": false
+  }
+ ]
+}
