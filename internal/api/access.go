@@ -34,6 +34,20 @@ type Starred struct {
 	Rooms        []string `json:"rooms"`
 	MaxHands     int      `json:"max_hands"`
 	MaxHandChars int      `json:"max_hand_chars"`
+	// FinalTables : tables finales envoyées d'elles-mêmes ; nil si le serveur ne connaît pas.
+	FinalTables *FinalTables `json:"final_tables"`
+}
+
+type FinalTables struct {
+	Enabled bool     `json:"enabled"`
+	Rooms   []string `json:"rooms"`
+}
+
+// SendsFinals : ce compte reçoit ses tables finales du logiciel. En envoi complet, le site les trouve
+// lui-même.
+func (w *WhoAmI) SendsFinals() bool {
+	return w.Mode() == SyncStarredOnly && w.Starred != nil && w.Starred.Enabled &&
+		w.Starred.FinalTables != nil && w.Starred.FinalTables.Enabled
 }
 
 // RunInfo : accès à LeakPok Run.

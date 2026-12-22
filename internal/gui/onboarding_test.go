@@ -28,6 +28,7 @@ func testOnboarding(folders []config.Folder, canInstall bool) *onboarding {
 		tokenOK: func() bool { return false },
 		account: func() string { return "" },
 		mode:    func() api.SyncMode { return api.SyncStarredOnly },
+		finals:  func() bool { return false },
 		folders: func() []config.Folder { return folders },
 		folderRow: func(f config.Folder) fyne.CanvasObject {
 			return container.NewVBox(container.NewHBox(roomBadge(f.Room),

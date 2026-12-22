@@ -41,6 +41,8 @@ type Entry struct {
 	PrizePool string `json:"prizepool,omitempty"`
 	RunStatus string `json:"run_status,omitempty"`
 	RunURL    string `json:"run_url,omitempty"`
+
+	Final bool `json:"final,omitempty"` // dans file.Finals
 }
 
 type file struct {
@@ -49,6 +51,10 @@ type file struct {
 	// Cursor : « next_since » du dernier relevé, par compte.
 	Cursor  map[string]string `json:"cursor,omitempty"`
 	Entries []*Entry          `json:"entries"`
+	// Finals : mains de table finale, à part des étoiles. Une fois partie, une main n'y laisse que son
+	// identifiant, pour ne pas être renvoyée.
+	Finals     []*Entry              `json:"finals,omitempty"`
+	FinalScans map[string]*finalScan `json:"final_scans,omitempty"` // par compte
 }
 
 // Store : les étoiles du compte relié. Utilisable depuis plusieurs goroutines.
@@ -89,6 +95,7 @@ func Open(path string) (*Store, error) {
 		d.Cursor = map[string]string{}
 	}
 	d.Entries = slices.DeleteFunc(d.Entries, func(e *Entry) bool { return e == nil || e.UID == "" })
+	d.Finals = slices.DeleteFunc(d.Finals, func(e *Entry) bool { return e == nil || e.UID == "" })
 	s.data = d
 	return s, nil
 }
@@ -246,7 +253,7 @@ func (s *Store) markTried(batch []Entry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, b := range batch {
-		if e := s.find(b.UID); e != nil {
+		if e := s.entry(b); e != nil {
 			e.Tried = true
 		}
 	}
@@ -268,7 +275,7 @@ func (s *Store) putDone(batch []Entry, results []api.StarredResult, now time.Tim
 		byRef[r.ClientRef] = r
 	}
 	for _, b := range batch {
-		e := s.find(b.UID)
+		e := s.entry(b)
 		if e == nil {
 			continue
 		}
@@ -278,15 +285,22 @@ func (s *Store) putDone(batch []Entry, results []api.StarredResult, now time.Tim
 		case !ok:
 			e.RetryAt = now.Add(retryTemporary)
 		case r.OK:
-			if r.UID != "" && r.UID != e.UID {
+			if r.UID != "" && r.UID != e.UID && !e.Final {
 				e.UID = r.UID // l'uid du serveur fait foi
 			}
 			e.Stored = true
 			if same {
 				e.Pending, e.Error = false, ""
 			}
+			if e.Final {
+				e.Raw = ""
+			}
 		case !same:
 			// Réponse à une version dépassée : la nouvelle partira.
+		case e.Final && r.Error == "final_tables_not_allowed":
+			e.RetryAt = now.Add(retryLimit) // droits en train de changer
+		case e.Final && !r.Retry:
+			e.Pending, e.Error, e.Raw = false, r.Error, "" // retirée par le joueur, ou refusée
 		case r.Error == "removed":
 			s.drop(e) // retirée entre-temps sur le site
 		case r.Retry:
@@ -305,8 +319,11 @@ func (s *Store) putDone(batch []Entry, results []api.StarredResult, now time.Tim
 func (s *Store) refuse(b Entry, code string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if e := s.find(b.UID); e != nil && e.UpdatedAt.Equal(b.UpdatedAt) {
+	if e := s.entry(b); e != nil && e.UpdatedAt.Equal(b.UpdatedAt) {
 		e.Pending, e.Error = false, code
+		if e.Final {
+			e.Raw = ""
+		}
 	}
 	return s.save()
 }
@@ -347,6 +364,9 @@ func (s *Store) merge(p *api.StarredPage, advance bool) (complete bool, err erro
 	for _, r := range p.Hands {
 		if r.UID == "" {
 			continue
+		}
+		if r.Starred != nil && !*r.Starred {
+			r.Removed = true // table finale sans étoile : pas un favori
 		}
 		e := s.find(r.UID)
 		if e == nil {

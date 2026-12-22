@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/driver"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -78,13 +79,40 @@ func Run(opts Options) {
 	// Taille fixe : le contenu tient dans cette fenêtre, chaque onglet défile au besoin. Sous
 	// Windows, une fenêtre réduite ou cachée revenait à sa taille minimale (minuscule) : la taille
 	// est réappliquée à chaque réapparition.
-	windowSize := fyne.NewSize(580, 560)
+	compactSize, largeSize := fyne.NewSize(580, 560), fyne.NewSize(900, 700)
+	windowSize := compactSize
 	w.SetFixedSize(true)
+	watch := newScaleWatch(w, windowSize)
 	w.Resize(windowSize)
-	showWindow := func() {
+	hwnd := func() (h uintptr) {
+		if n, ok := w.(driver.NativeWindow); ok {
+			n.RunNative(func(ctx any) {
+				if c, ok := ctx.(driver.WindowsWindowContext); ok {
+					h = c.HWND
+				}
+			})
+		}
+		return h
+	}
+	showAt := func(size fyne.Size) {
+		platform.RestoreWindow(hwnd()) // réduite, Fyne la laisserait hors de l'écran
+		windowSize, watch.size = size, size
 		w.Show()
 		w.Resize(windowSize)
+		watch.Refresh() // retient l'échelle de cet écran
 		visible.Store(true)
+	}
+	showWindow := func() { showAt(compactSize) }
+	// showLarge : depuis la mini-fenêtre. Plus de mains à la fois, noms de tournois entiers.
+	showLarge := func() {
+		size, h := largeSize, hwnd()
+		if l, t, r, b := platform.WorkArea(h); r > l {
+			s := w.Canvas().Scale()
+			size = size.Min(fyne.NewSize(float32(r-l)/s-20, float32(b-t)/s-50)).Max(compactSize) // petits écrans
+		}
+		showAt(size)
+		platform.KeepOnScreen(hwnd())
+		w.RequestFocus()
 	}
 	a.Lifecycle().SetOnEnteredForeground(func() {
 		if s := w.Canvas().Size(); s.Width < windowSize.Width || s.Height < windowSize.Height {
@@ -183,6 +211,8 @@ func Run(opts Options) {
 
 	var sendBtn *widget.Button
 	folderCount := 0
+	// finalsOn : ce compte envoie ses tables finales à Run (fixé avec l'onglet Mains).
+	finalsOn := func() bool { return false }
 	updateSendState := func() {
 		if folderCount == 0 {
 			// Aucun dossier de HH : rien à envoyer — le bouton disparaît au lieu d'être grisé.
@@ -199,7 +229,7 @@ func Run(opts Options) {
 			sendBtn.Hide()
 			tokenSetupBtn.Hide()
 			manualTokenBtn.Hide()
-			status.SetText(starredOnlyText(access))
+			status.SetText(starredOnlyText(access, finalsOn()))
 			return
 		}
 		if config.ValidToken(cfg.Token) {
@@ -435,12 +465,20 @@ func Run(opts Options) {
 
 	var feed *live.Feed
 	var syncer *starred.Syncer
+	var mini *miniWindow
+	openHands := func() {} // l'onglet Mains, une fois les onglets construits
 	hands := &handsTab{
 		hands: func() []live.Hand { return feed.Hands() },
 		store: stars,
 		kick:  func() { syncer.Kick() },
 		fail:  func(err error) { showError(err, w) },
 		openRun: func() {
+			// PokerStars interdit tout calcul ICM tant que son logiciel est ouvert, même entre deux mains.
+			if platform.ProgramRunning("PokerStars.exe") {
+				showInfo(i18n.T("Close PokerStars first"), i18n.T("PokerStars forbids ICM calculations while its "+
+					"software is open, even between two hands. Close it, then open Run."), w)
+				return
+			}
 			page := cfg.BaseURL + "/run/app/favoris"
 			if access != nil && access.Run != nil {
 				if u := api.SameSite(cfg.BaseURL, access.Run.FavoritesURL); u != "" {
@@ -452,14 +490,55 @@ func Run(opts Options) {
 			}
 		},
 	}
-	feed = live.NewFeed(func() []config.Folder { return hh.MergeFolders(hh.Detect(), cfg.Folders, cfg.Excluded) },
-		func() { fyne.Do(hands.refresh) })
+	watched := func() []config.Folder { return hh.MergeFolders(hh.Detect(), cfg.Folders, cfg.Excluded) }
+	finalsOn = func() bool { return access.SendsFinals() && stars.FinalsOn() }
+	finalsCheck := widget.NewCheck(i18n.T("Send my final tables to Run after each tournament"), nil)
+	finalsNote := wrapped(i18n.T("Every hand of the final table is sent as your poker room wrote it, screen names included. "+
+		"No calculation starts on its own."), true)
+	finalsBox := container.NewVBox(widget.NewSeparator(), finalsCheck, finalsNote)
+	finalsBox.Hide()
+	showFinals := func() {
+		changed := hands.finals != finalsOn()
+		hands.finals = finalsOn()
+		finalsCheck.Checked = stars.FinalsOn()
+		finalsCheck.Refresh()
+		if access.SendsFinals() {
+			finalsBox.Show()
+		} else {
+			finalsBox.Hide()
+		}
+		if changed && syncMode() == api.SyncStarredOnly {
+			updateSendState() // le texte dit ce qui part
+		}
+	}
+	finalsCheck.OnChanged = func(on bool) {
+		if err := stars.SetFinals(on, time.Now()); err != nil {
+			showError(err, w)
+		}
+		showFinals()
+		hands.rebuild()
+		syncer.Kick()
+	}
+	feed = live.NewFeed(watched,
+		func() {
+			fyne.Do(func() {
+				hands.refresh()
+				mini.update()
+			})
+		})
+	finder := &live.Finder{Folders: watched, Live: feed.Hands}
 	syncer = starred.NewSyncer(stars, starred.Hooks{
+		Finals: finder.Find,
 		Remote: func() (starred.Remote, string) {
 			t := target.Load().(linkedTo)
 			return api.NewClient(t.base, t.token), t.token
 		},
-		Changed: func() { fyne.Do(hands.refresh) },
+		Changed: func() {
+			fyne.Do(func() {
+				hands.refresh()
+				mini.paint()
+			})
+		},
 		Access: func(token string, who *api.WhoAmI, err error) {
 			fyne.Do(func() {
 				if cfg.Token != token {
@@ -484,10 +563,41 @@ func Run(opts Options) {
 						}
 					}
 				}
+				showFinals()
 				hands.setAccess(who, syncMode())
+				mini.paint()
 			})
 		},
 	})
+	mini = &miniWindow{
+		session: session{on: !cfg.Mini.Manual}, tab: hands, hands: feed.Hands, last: feed.LastPlayed,
+		newWindow: func() fyne.Window {
+			if d, ok := a.Driver().(desktop.Driver); ok {
+				return d.CreateSplashWindow()
+			}
+			return a.NewWindow("LeakPok")
+		},
+		x: cfg.Mini.X, y: cfg.Mini.Y, placed: cfg.Mini.Placed,
+	}
+	mini.openApp = func() {
+		showLarge()
+		openHands()
+	}
+	mini.save = func() {
+		cfg.Mini.X, cfg.Mini.Y, cfg.Mini.Placed = mini.x, mini.y, mini.placed
+		config.Save(cfg)
+	}
+	hands.flipped = mini.update
+	hotkey := &hotkeySetting{cfg: cfg, pressed: func() { fyne.Do(mini.shortcut) }, fail: func(err error) { showError(err, w) }}
+	hands.inPlay = widget.NewCheck(i18n.T("Show my hands while I play (small icon above the tables)"), nil)
+	hands.inPlay.SetChecked(mini.on)
+	hands.inPlay.OnChanged = func(on bool) {
+		cfg.Mini.Manual = !on
+		if err := config.Save(cfg); err != nil {
+			showError(err, w)
+		}
+		mini.check(on)
+	}
 	handsView := hands.view()
 	hands.setAccess(nil, syncMode())
 
@@ -847,7 +957,7 @@ func Run(opts Options) {
 				if tabs != nil {
 					tabs.SelectIndex(0) // retour à l'essentiel une fois configuré
 				}
-				showInfo(r.title, r.msg+"\n\n"+whatIsSent(syncMode()), w)
+				showInfo(r.title, r.msg+"\n\n"+whatIsSent(syncMode(), access.SendsFinals()), w)
 				sendNow() // envoi complet tout de suite, sans attendre un clic ni le prochain tick
 			})
 		}, w)
@@ -938,6 +1048,9 @@ func Run(opts Options) {
 		widget.NewSeparator(),
 		autostartCheck,
 		widget.NewSeparator(),
+		hotkey.view(),
+		finalsBox,
+		widget.NewSeparator(),
 		container.NewBorder(nil, nil, nil, checkUpdateBtn, updateStatus),
 		updateLink,
 	)
@@ -975,6 +1088,7 @@ func Run(opts Options) {
 
 	// ── Tray : l'app vit dans la zone de notification ; fermer la fenêtre ne quitte pas ─────
 	if desk, ok := a.(desktop.App); ok {
+		openHands = func() { tabs.SelectIndex(1) }
 		trayMenu := fyne.NewMenu("LeakPok",
 			fyne.NewMenuItem(i18n.T("Open"), showWindow),
 			fyne.NewMenuItem(i18n.T("Send now"), func() {
@@ -1031,6 +1145,20 @@ func Run(opts Options) {
 	liveCtx, stopLive := context.WithCancel(context.Background())
 	defer stopLive()
 	go feed.Run(liveCtx)
+	// Fin de session : c'est l'absence de main qui masque la mini-fenêtre, donc rien n'arrive à ce moment.
+	go func() {
+		t := time.NewTicker(20 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-t.C:
+				fyne.Do(mini.update)
+			case <-liveCtx.Done():
+				return
+			}
+		}
+	}()
+	defer hotkey.off()
 	go syncer.Run(liveCtx)
 
 	updCtx, stopUpdater := context.WithCancel(context.Background())
@@ -1108,7 +1236,7 @@ func Run(opts Options) {
 	a.Lifecycle().SetOnStarted(onStarted)
 
 	if config.ValidToken(cfg.Token) {
-		w.SetContent(mainView)
+		w.SetContent(watch.wrap(mainView))
 	} else {
 		// Pas de token : l'accueil guide l'installation, le token et les dossiers, puis lance le
 		// premier envoi. Il s'ouvre même au démarrage avec Windows, l'app étant inutilisable sans.
@@ -1145,6 +1273,7 @@ func Run(opts Options) {
 			tokenOK:    func() bool { return config.ValidToken(cfg.Token) },
 			account:    func() string { return cfg.Account },
 			mode:       syncMode,
+			finals:     finalsOn,
 			folders: func() []config.Folder {
 				return hh.MergeFolders(hh.Detect(), cfg.Folders, cfg.Excluded)
 			},
@@ -1152,7 +1281,7 @@ func Run(opts Options) {
 			addFolder: addFolder,
 			openURL:   func() { openURL(a, tokenPage) },
 			finish: func() {
-				w.SetContent(mainView)
+				w.SetContent(watch.wrap(mainView))
 				w.Resize(windowSize)
 				tabs.SelectIndex(0)
 				refreshFolders()
@@ -1166,7 +1295,7 @@ func Run(opts Options) {
 		if opts.Installed {
 			ob.startAt = 1 // l'installation vient d'avoir lieu : on reprend au token
 		}
-		w.SetContent(container.NewBorder(header, nil, nil, nil, ob.view()))
+		w.SetContent(watch.wrap(container.NewBorder(header, nil, nil, nil, ob.view())))
 		opts.Hidden = false
 	}
 	w.Resize(windowSize)
@@ -1215,7 +1344,12 @@ func newError(err error, w fyne.Window) dialog.Dialog {
 func showError(err error, w fyne.Window) { newError(err, w).Show() }
 
 // whatIsSent : ce que l'app envoie, selon les droits du compte.
-func whatIsSent(mode api.SyncMode) string {
+// finals : les tables finales aussi.
+func whatIsSent(mode api.SyncMode, finals bool) string {
+	if finals && mode == api.SyncStarredOnly {
+		return i18n.T("Only the hands you star and your final tables are sent. Everything else stays on this computer. " +
+			"Final tables can be turned off in Settings.")
+	}
 	switch mode {
 	case api.SyncFull:
 		return i18n.T("Your hand histories are being sent now. The first upload sends " +
@@ -1229,11 +1363,11 @@ func whatIsSent(mode api.SyncMode) string {
 	return i18n.T("LeakPok is checking what your account may send.")
 }
 
-func starredOnlyText(who *api.WhoAmI) string {
-	if who != nil && who.Sync != nil && who.Sync.Reason == "free_import_done" {
+func starredOnlyText(who *api.WhoAmI, finals bool) string {
+	if !finals && who != nil && who.Sync != nil && who.Sync.Reason == "free_import_done" {
 		return i18n.T("Your free import has been used. Only the hands you star in the Hands tab are sent now.")
 	}
-	return whatIsSent(api.SyncStarredOnly)
+	return whatIsSent(api.SyncStarredOnly, finals)
 }
 
 func lastSendText(cfg *config.Config) string {

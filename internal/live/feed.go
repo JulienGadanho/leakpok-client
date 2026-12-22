@@ -47,11 +47,13 @@ type Feed struct {
 	mu    sync.Mutex
 	hands []Hand // la plus récente d'abord
 	seen  map[string]bool
+	last  map[string]time.Time // par room
 }
 
 // NewFeed : onChange est appelé depuis la goroutine de Run à chaque nouvelle main.
 func NewFeed(folders func() []config.Folder, onChange func()) *Feed {
-	return &Feed{folders: folders, onChange: onChange, files: map[string]*tail{}, seen: map[string]bool{}}
+	return &Feed{folders: folders, onChange: onChange, files: map[string]*tail{}, seen: map[string]bool{},
+		last: map[string]time.Time{}}
 }
 
 // Hands : les mains des 12 dernières heures, la plus récente d'abord.
@@ -59,6 +61,20 @@ func (f *Feed) Hands() []Hand {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.hands)
+}
+
+// LastPlayed : quand la dernière main lue s'est jouée, rooms de skip mises à part. Zéro : aucune depuis
+// le lancement.
+func (f *Feed) LastPlayed(skip map[string]bool) time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var last time.Time
+	for room, at := range f.last {
+		if !skip[room] && at.After(last) {
+			last = at
+		}
+	}
+	return last
 }
 
 func (f *Feed) Run(ctx context.Context) {
@@ -83,7 +99,7 @@ func (f *Feed) poll(ctx context.Context, now time.Time) bool {
 		alive := map[string]bool{}
 		for _, dir := range f.folders() {
 			hh.Walk(ctx, dir.Path, false, now.Add(-Window), now, func(path string, _ fs.FileInfo) error {
-				if strings.HasSuffix(strings.ToLower(path), ".txt") {
+				if low := strings.ToLower(path); strings.HasSuffix(low, ".txt") || strings.HasSuffix(low, ".xml") {
 					alive[path] = true
 					if f.files[path] == nil {
 						f.files[path] = &tail{}
@@ -102,18 +118,36 @@ func (f *Feed) poll(ctx context.Context, now time.Time) bool {
 		}
 	}
 	var fresh []Hand
+	last := map[string]time.Time{}
 	for path, t := range f.files {
 		if ctx.Err() != nil {
 			break
 		}
-		fresh = append(fresh, t.read(path, now)...)
+		hands, written := t.read(path, now)
+		for _, h := range hands {
+			// Un fichier recopié est récent mais ses mains sont vieilles, et une heure sans fuseau peut se
+			// tromper vers l'avant : la plus ancienne des deux dates, sauf si la main est « dans le futur ».
+			played := written
+			if h.PlayedAt.Before(played) {
+				played = h.PlayedAt
+			}
+			if played.After(last[h.Room]) {
+				last[h.Room] = played
+			}
+		}
+		fresh = append(fresh, hands...)
 	}
-	return f.add(fresh, now)
+	return f.add(fresh, last, now)
 }
 
-func (f *Feed) add(fresh []Hand, now time.Time) bool {
+func (f *Feed) add(fresh []Hand, last map[string]time.Time, now time.Time) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	for room, at := range last {
+		if at.After(f.last[room]) {
+			f.last[room] = at
+		}
+	}
 	oldest := now.Add(-Window)
 	changed := false
 	for _, h := range fresh {
@@ -135,14 +169,20 @@ func (f *Feed) add(fresh []Hand, now time.Time) bool {
 	}
 	clear(f.hands[keep:])
 	f.hands = f.hands[:keep]
+	if changed {
+		finals := finalNow(f.hands)
+		for i := range f.hands {
+			f.hands[i].Final = finals[f.hands[i].UID]
+		}
+	}
 	return changed
 }
 
-// read rend les mains terminées depuis le passage précédent.
-func (t *tail) read(path string, now time.Time) []Hand {
+// read rend les mains terminées depuis le passage précédent, et la date d'écriture du fichier.
+func (t *tail) read(path string, now time.Time) ([]Hand, time.Time) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil
+		return nil, time.Time{}
 	}
 	size := info.Size()
 	if size < t.offset { // fichier réécrit ou tronqué : on repart du début (doublons écartés par uid)
@@ -151,16 +191,25 @@ func (t *tail) read(path string, now time.Time) []Hand {
 	if size != t.size {
 		t.size, t.changed = size, now
 	} else if !t.waiting || now.Sub(t.changed) < settle {
-		return nil
+		return nil, time.Time{}
+	}
+	xml := strings.HasSuffix(strings.ToLower(path), ".xml")
+	if xml {
+		t.offset = 0 // iPoker réécrit tout le fichier, en-tête compris : doublons écartés par uid
 	}
 	data, start := readFrom(path, t.offset)
 	if data == nil {
 		t.size = -1 // verrouillé par la room ou l'antivirus : on réessaie au passage suivant
-		return nil
+		return nil, time.Time{}
 	}
-	blocks, used, waiting := split(data, now.Sub(t.changed) >= settle)
-	t.offset = start + int64(used)
-	t.waiting = waiting
+	var blocks []string
+	if xml {
+		blocks = splitIPoker(string(data))
+	} else {
+		var used int
+		blocks, used, t.waiting = split(data, now.Sub(t.changed) >= settle)
+		t.offset = start + int64(used)
+	}
 	var out []Hand
 	for _, b := range blocks {
 		if h, ok := Parse(b); ok {
@@ -170,7 +219,7 @@ func (t *tail) read(path string, now time.Time) []Hand {
 			out = append(out, h)
 		}
 	}
-	return out
+	return out, info.ModTime()
 }
 
 // readFrom : le contenu depuis offset et la position réelle de son début ; nil si le fichier ne se lit
@@ -207,7 +256,7 @@ func split(data []byte, settled bool) (blocks []string, used int, waiting bool) 
 			end = heads[i+1][0]
 		}
 		block := string(data[h[0]:end])
-		sum := hasSummary(block)
+		sum := ended(block)
 		if sum < 0 {
 			if last {
 				return blocks, h[0], false // main en cours d'écriture

@@ -1,0 +1,101 @@
+Game Hand #4076557235 - Tournament #50226111 - Holdem (No Limit) - Level 12 (2500.00/5000.00) - 2026/07/16 19:52:33 UTC
+Table '14' 8-max Seat #1 is the button
+Seat 1: P01 (313212.00)
+Seat 2: P02 (680053.00)
+Seat 3: P03 (758719.00)
+Seat 4: P04 (138812.00)
+Seat 5: P05 (83500.00)
+Seat 6: P06 (198665.00)
+Seat 7: P07 (144276.00)
+Seat 8: Hero (708340.00)
+P01 posts ante 600.00
+P02 posts ante 600.00
+P03 posts ante 600.00
+P04 posts ante 600.00
+P05 posts ante 600.00
+P06 posts ante 600.00
+P07 posts ante 600.00
+Hero posts ante 600.00
+P02 posts the small blind 2500.00
+P03 posts the big blind 5000.00
+*** HOLE CARDS ***
+Main pot 4800.00
+Dealt to Hero [2h 3h]
+P04 folds
+P05 folds
+P06 folds
+P07 folds
+Hero folds
+P01 folds
+P02 calls 2500.00
+P03 raises 12500.00 to 17500.00
+P02 folds
+Uncalled bet (12500.00) returned to P03
+P03 does not show
+*** SUMMARY ***
+Total pot 14800.00
+Seat 1: P01 (button) folded on the Pre-Flop
+Seat 2: P02 (small blind) folded on the Pre-Flop
+Seat 3: P03 did not show and won 14800.00
+Seat 4: P04 folded on the Pre-Flop and did not bet
+Seat 5: P05 folded on the Pre-Flop and did not bet
+Seat 6: P06 folded on the Pre-Flop and did not bet
+Seat 7: P07 folded on the Pre-Flop and did not bet
+Seat 8: Hero folded on the Pre-Flop and did not bet
+
+
+Game Hand #1247727049 - Tournament #50226111 - Holdem (No Limit) - Level 13 (3000.00/6000.00) - 2026/07/16 20:06:08 UTC
+Table '14' 8-max Seat #7 is the button
+Seat 1: P01 (172176.00)
+Seat 2: P02 (683153.00)
+Seat 3: P03 (1197191.00)
+Seat 4: P08 (121100.00)
+Seat 5: P05 (72400.00)
+Seat 6: P06 (334201.00)
+Seat 7: P07 (133176.00)
+Seat 8: Hero (412180.00)
+P01 posts ante 750.00
+P02 posts ante 750.00
+P03 posts ante 750.00
+P08 posts ante 750.00
+P05 posts ante 750.00
+P06 posts ante 750.00
+P07 posts ante 750.00
+Hero posts ante 750.00
+Hero posts the small blind 3000.00
+P01 posts the big blind 6000.00
+*** HOLE CARDS ***
+Main pot 6000.00
+Dealt to Hero [5h 7h]
+P02 raises 13200.00 to 13200.00
+P03 folds
+P08 folds
+P05 folds
+P06 folds
+P07 folds
+Hero calls 10200.00
+P01 folds
+*** FLOP *** [Kd 7s 6s]
+Main pot 38400.00
+Hero checks
+P02 bets 19200.00
+Hero calls 19200.00
+*** TURN *** [Kd 7s 6s] [5s]
+Main pot 76800.00
+Hero bets 38400.00
+P02 folds
+Uncalled bet (38400.00) returned to Hero
+Hero does not show
+*** SUMMARY ***
+Total pot 76800.00
+Board [Kd 7s 6s 5s]
+Seat 1: P01 (big blind) folded on the Pre-Flop
+Seat 2: P02 folded on the Turn
+Seat 3: P03 folded on the Pre-Flop and did not bet
+Seat 4: P08 folded on the Pre-Flop and did not bet
+Seat 5: P05 folded on the Pre-Flop and did not bet
+Seat 6: P06 folded on the Pre-Flop and did not bet
+Seat 7: P07 (button) folded on the Pre-Flop
+Seat 8: Hero did not show and won 76800.00
+
+

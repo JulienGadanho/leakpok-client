@@ -23,6 +23,7 @@ var (
 // Quatre couleurs, comme les tables de poker en ligne. Dessinées en SVG : la police de Fyne rend ♠ et ♣
 // en emoji noirs, illisibles sur fond sombre.
 type suit struct {
+	path string
 	icon fyne.Resource
 	col  color.NRGBA
 }
@@ -38,10 +39,13 @@ var suits = map[byte]suit{
 }
 
 func newSuit(name string, c color.NRGBA, path string) suit {
-	return suit{col: c, icon: fyne.NewStaticResource(name+".svg", fmt.Appendf(nil,
+	return suit{path: path, col: c, icon: fyne.NewStaticResource(name+".svg", fmt.Appendf(nil,
 		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="%s" fill="#%02x%02x%02x"/></svg>`,
 		path, c.R, c.G, c.B))}
 }
+
+// in : la même enseigne dans une autre couleur.
+func (s suit) in(name string, c color.NRGBA) suit { return newSuit(name, c, s.path) }
 
 // rowView : une main dans la liste.
 type rowView struct {
@@ -68,7 +72,7 @@ func newRowView(t *handsTab) *rowView {
 	r := &rowView{tab: t, bg: canvas.NewRectangle(color.Transparent), when: text(), pos: text(), stack: text(),
 		result: text(), tour: widget.NewLabel("")}
 	r.bg.CornerRadius = 6
-	r.star = &starIcon{row: r}
+	r.star = &starIcon{host: r.tab, size: 20}
 	r.star.ExtendBaseWidget(r.star)
 	r.when.Color = colMuted
 	for i := range r.ranks {
@@ -129,6 +133,9 @@ func (r *rowView) set(x handRow) {
 	if x.star && x.entry.PlayersLeft != nil {
 		name = i18n.T("%d left", *x.entry.PlayersLeft) + "  ·  " + name
 	}
+	if h.Final {
+		name = i18n.T("Final table") + "  ·  " + name
+	}
 	r.tour.SetText(name)
 	r.result.Color = colMuted
 	if h.ResultBB >= 0.05 {
@@ -176,12 +183,20 @@ func (rowLayout) Layout(o []fyne.CanvasObject, size fyne.Size) {
 	}
 }
 
+// starHost : ce qui porte une étoile (onglet Mains, ligne au-dessus des tables).
+type starHost interface {
+	toggleStar(uid string)
+	moved() // la souris est dessus
+	left()  // elle en sort
+}
+
 // starIcon : l'étoile cliquable, pleine ou vide.
 type starIcon struct {
 	widget.BaseWidget
-	row     *rowView
+	host    starHost
 	uid     string
 	on, off bool
+	size    float32
 	img     *canvas.Image
 }
 
@@ -213,7 +228,7 @@ func (s *starIcon) image() fyne.Resource {
 func (s *starIcon) CreateRenderer() fyne.WidgetRenderer {
 	s.img = canvas.NewImageFromResource(s.image())
 	s.img.FillMode = canvas.ImageFillContain
-	return widget.NewSimpleRenderer(container.NewCenter(container.NewGridWrap(fyne.NewSize(20, 20), s.img)))
+	return widget.NewSimpleRenderer(container.NewCenter(container.NewGridWrap(fyne.NewSize(s.size, s.size), s.img)))
 }
 
 func (s *starIcon) MinSize() fyne.Size { return fyne.NewSize(36, 34) }
@@ -225,8 +240,8 @@ func (s *starIcon) Refresh() {
 	}
 }
 
-func (s *starIcon) Tapped(*fyne.PointEvent)        { s.row.tab.toggle(s.uid) }
+func (s *starIcon) Tapped(*fyne.PointEvent)        { s.host.toggleStar(s.uid) }
 func (s *starIcon) Cursor() desktop.Cursor         { return desktop.PointerCursor }
-func (s *starIcon) MouseIn(*desktop.MouseEvent)    { s.row.tab.lastMove = time.Now() }
-func (s *starIcon) MouseMoved(*desktop.MouseEvent) { s.row.tab.lastMove = time.Now() }
-func (s *starIcon) MouseOut()                      {}
+func (s *starIcon) MouseIn(*desktop.MouseEvent)    { s.host.moved() }
+func (s *starIcon) MouseMoved(*desktop.MouseEvent) { s.host.moved() }
+func (s *starIcon) MouseOut()                      { s.host.left() }

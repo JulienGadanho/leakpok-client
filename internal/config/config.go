@@ -105,6 +105,18 @@ type Config struct {
 	Account string `json:"account,omitempty"`
 	// Language : langue choisie dans les réglages ("en", "fr", "es"). Vide : celle de Windows.
 	Language string `json:"language,omitempty"`
+	// Mini : la petite fenêtre des dernières mains, au-dessus des tables.
+	Mini Mini `json:"mini,omitzero"`
+}
+
+type Mini struct {
+	Manual bool `json:"manual,omitempty"` // case « Voir les mains en jeu » décochée
+	// Shortcut : « Ctrl+Shift+F ». Vide : celui par défaut ; « off » : aucun.
+	Shortcut string `json:"shortcut,omitempty"`
+	// X, Y : position à l'écran, en pixels, si Placed.
+	Placed bool `json:"placed,omitempty"`
+	X      int  `json:"x,omitempty"`
+	Y      int  `json:"y,omitempty"`
 }
 
 // SetToken : un autre token peut viser un autre compte ou un autre format. Ce qui a été envoyé

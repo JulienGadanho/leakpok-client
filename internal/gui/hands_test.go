@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -44,7 +45,7 @@ func newHandsRig(t *testing.T) *handsRig {
 		liveHand(2, [2]string{"7c", "2d"}, "CO", 14.1, -0.13, true),
 		liveHand(3, [2]string{"Kh", "Kc"}, "UTG+1", 22.4, -8.2, false),
 	}}
-	r.handsTab = &handsTab{hands: func() []live.Hand { return r.live }, store: st, kick: func() { r.kicks++ },
+	r.handsTab = &handsTab{inPlay: widget.NewCheck(i18n.T("Show my hands while I play (small icon above the tables)"), func(bool) {}), hands: func() []live.Hand { return r.live }, store: st, kick: func() { r.kicks++ },
 		openRun: func() {}, fail: func(err error) { t.Error(err) }}
 	r.view = r.handsTab.view()
 	r.setAccess(&api.WhoAmI{Starred: &api.Starred{Enabled: true}, Run: &api.RunInfo{Access: true}}, api.SyncStarredOnly)
@@ -95,11 +96,6 @@ func TestHandsStarAndPlayers(t *testing.T) {
 func TestHandsFilters(t *testing.T) {
 	test.NewTempApp(t)
 	r := newHandsRig(t)
-	r.noFolds = true
-	r.rebuild()
-	if len(r.rows) != 2 {
-		t.Fatalf("%d rows without folds", len(r.rows))
-	}
 	r.toggle(r.live[2].UID)
 	r.favOnly = true
 	r.rebuild()
@@ -114,12 +110,47 @@ func TestHandsFilters(t *testing.T) {
 	}
 }
 
+func TestHandsRoomFilter(t *testing.T) {
+	test.NewTempApp(t)
+	r := newHandsRig(t)
+	other := liveHand(4, [2]string{"9s", "9d"}, "SB", 30, 1, false)
+	other.UID, other.Room = "888:77", "888poker"
+	r.live = append(r.live, other)
+	r.rebuild()
+	if !slices.Equal(r.rooms.Options, []string{"All rooms", "888poker", "Winamax"}) || r.rooms.Selected != "All rooms" {
+		t.Fatalf("%q, %q", r.rooms.Options, r.rooms.Selected)
+	}
+	r.rooms.SetSelected("888poker")
+	if len(r.rows) != 1 || r.rows[0].hand.UID != other.UID || len(r.rooms.Options) != 3 {
+		t.Fatalf("%d rows, %q", len(r.rows), r.rooms.Options)
+	}
+	// Le choix tient quand la liste change, même sans main de cette room.
+	r.favOnly = true
+	r.rebuild()
+	if len(r.rows) != 0 || r.rooms.Selected != "888poker" || !r.empty.Visible() {
+		t.Fatalf("%d rows, %q", len(r.rows), r.rooms.Selected)
+	}
+	r.favOnly = false
+	r.rooms.SetSelected("All rooms")
+	if len(r.rows) != 4 {
+		t.Fatalf("%d rows", len(r.rows))
+	}
+	if roomOf("888:77") != "888poker" || roomOf("winamax:1-2-3") != "winamax" {
+		t.Fatal("room of a star from another computer")
+	}
+}
+
 // Sans droit aux étoiles, un clic n'en ajoute pas ; en retirer une reste possible.
 func TestHandsStarsOff(t *testing.T) {
 	test.NewTempApp(t)
 	r := newHandsRig(t)
 	r.toggle(r.live[1].UID)
+	// Site pas encore à jour : l'étoile est gardée sur ce PC.
 	r.setAccess(&api.WhoAmI{}, api.SyncFull)
+	if r.starOff || !r.starWait {
+		t.Fatal("a site that does not know stars must not disable them")
+	}
+	r.setAccess(&api.WhoAmI{Starred: &api.Starred{}}, api.SyncFull)
 	r.toggle(r.live[0].UID)
 	if len(r.store.All()) != 1 || r.runBtn.Visible() {
 		t.Fatal("star added, or Run offered, without access")

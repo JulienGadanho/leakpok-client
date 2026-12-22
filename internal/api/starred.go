@@ -21,6 +21,7 @@ type StarredHand struct {
 	// et le serveur garde ce qui a pu être saisi sur le site. PlayersLeft nil : valeur effacée.
 	PlayersSet  bool
 	PlayersLeft *int
+	Final       bool // main de table finale envoyée d'elle-même, pas une étoile
 }
 
 func (h StarredHand) MarshalJSON() ([]byte, error) {
@@ -30,6 +31,9 @@ func (h StarredHand) MarshalJSON() ([]byte, error) {
 	}
 	if h.PlayersSet {
 		m["players_left"] = h.PlayersLeft
+	}
+	if h.Final {
+		m["source"] = "final_table"
 	}
 	return json.Marshal(m)
 }
@@ -61,6 +65,7 @@ type StarredState struct {
 	UID         string    `json:"uid"`
 	ClientRef   string    `json:"client_ref"`
 	Removed     bool      `json:"removed"`
+	Starred     *bool     `json:"starred"` // faux : seulement une table finale ; nil : serveur plus ancien
 	PlayersLeft *int      `json:"players_left"`
 	PrizePool   string    `json:"prizepool"`
 	RunStatus   string    `json:"run_status"` // null côté serveur : ""
