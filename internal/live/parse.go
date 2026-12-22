@@ -356,7 +356,9 @@ func positionsFor(size int) []string {
 func zone(label string) *time.Location {
 	name := map[string]string{
 		"UTC": "UTC", "GMT": "UTC", "ET": "America/New_York", "EST": "America/New_York", "EDT": "America/New_York",
-		"CT": "America/Chicago", "MT": "America/Denver", "PT": "America/Los_Angeles",
+		"CT": "America/Chicago", "CST": "America/Chicago", "CDT": "America/Chicago",
+		"MT": "America/Denver", "MST": "America/Denver", "MDT": "America/Denver",
+		"PT": "America/Los_Angeles", "PST": "America/Los_Angeles", "PDT": "America/Los_Angeles",
 		"CET": "Europe/Paris", "CEST": "Europe/Paris", "WET": "Europe/Lisbon", "WEST": "Europe/Lisbon",
 		"BST": "Europe/London", "EET": "Europe/Athens", "EEST": "Europe/Athens", "MSK": "Europe/Moscow",
 		"BRT": "America/Sao_Paulo", "ART": "America/Argentina/Buenos_Aires",

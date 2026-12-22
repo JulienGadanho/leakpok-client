@@ -94,6 +94,7 @@ func Run(opts Options) {
 		}
 		return h
 	}
+	firstShow := func() {} // une fois, quand la fenêtre s'ouvre
 	showAt := func(size fyne.Size) {
 		platform.RestoreWindow(hwnd()) // réduite, Fyne la laisserait hors de l'écran
 		windowSize, watch.size = size, size
@@ -101,10 +102,16 @@ func Run(opts Options) {
 		w.Resize(windowSize)
 		watch.Refresh() // retient l'échelle de cet écran
 		visible.Store(true)
+		f := firstShow
+		firstShow = func() {}
+		f()
 	}
 	showWindow := func() { showAt(compactSize) }
 	// showLarge : depuis la mini-fenêtre. Plus de mains à la fois, noms de tournois entiers.
 	showLarge := func() {
+		if hwnd() == 0 {
+			w.Show() // jamais ouverte : l'échelle de l'écran n'est pas encore connue
+		}
 		size, h := largeSize, hwnd()
 		if l, t, r, b := platform.WorkArea(h); r > l {
 			s := w.Canvas().Scale()
@@ -187,6 +194,7 @@ func Run(opts Options) {
 
 	// Droits du compte : le dernier whoami reçu depuis le lancement (nil : pas encore).
 	var access *api.WhoAmI
+	var syncer *starred.Syncer // étoiles et tables finales, avec l'onglet Mains
 	syncMode := func() api.SyncMode { return api.SyncMode(cfg.SyncMode) }
 
 	// « Relier mon compte » (link.go). linked est complété plus bas, une fois l'affichage construit.
@@ -371,7 +379,7 @@ func Run(opts Options) {
 						if full && visible.Load() { // demandé par l'utilisateur, pas par l'envoi périodique
 							dialog.ShowCustomConfirm(i18n.T("One import included"), i18n.T("Import now"), i18n.T("Later"),
 								wrapped(i18n.T("Your free account includes one import of your whole history, with no limit "+
-									"on the number of hands. After it, only the hands you star are sent.\n\nCheck in the "+
+									"on the number of hands. After it, only the hands you star and your final tables are sent.\n\nCheck in the "+
 									"Folders tab that all your folders are listed before you start."), false),
 								func(ok bool) {
 									if ok {
@@ -398,7 +406,8 @@ func Run(opts Options) {
 				updateSendState()
 				lastSend.SetText(lastSendText(cfg))
 				if res.ImportDone {
-					status.SetText(i18n.T("Your history is imported. From now on, only the hands you star are sent."))
+					syncer.Refresh() // les droits viennent de changer
+					status.SetText(i18n.T("Your history is imported. From now on, only the hands you star and your final tables are sent."))
 				} else {
 					status.SetText(doneText(res))
 				}
@@ -464,7 +473,6 @@ func Run(opts Options) {
 	target.Store(linkedTo{cfg.BaseURL, cfg.Token})
 
 	var feed *live.Feed
-	var syncer *starred.Syncer
 	var mini *miniWindow
 	openHands := func() {} // l'onglet Mains, une fois les onglets construits
 	hands := &handsTab{
@@ -491,7 +499,8 @@ func Run(opts Options) {
 		},
 	}
 	watched := func() []config.Folder { return hh.MergeFolders(hh.Detect(), cfg.Folders, cfg.Excluded) }
-	finalsOn = func() bool { return access.SendsFinals() && stars.FinalsOn() }
+	// Tant que les droits ne sont pas lus, les textes annoncent les tables finales : ne pas dire moins que ce qui part.
+	finalsOn = func() bool { return (access == nil || access.SendsFinals()) && stars.FinalsOn() }
 	finalsCheck := widget.NewCheck(i18n.T("Send my final tables to Run after each tournament"), nil)
 	finalsNote := wrapped(i18n.T("Every hand of the final table is sent as your poker room wrote it, screen names included. "+
 		"No calculation starts on its own."), true)
@@ -508,7 +517,8 @@ func Run(opts Options) {
 			finalsBox.Hide()
 		}
 		if changed && syncMode() == api.SyncStarredOnly {
-			updateSendState() // le texte dit ce qui part
+			updateSendState() // les textes disent ce qui part
+			hands.rebuild()
 		}
 	}
 	finalsCheck.OnChanged = func(on bool) {
@@ -516,7 +526,6 @@ func Run(opts Options) {
 			showError(err, w)
 		}
 		showFinals()
-		hands.rebuild()
 		syncer.Kick()
 	}
 	feed = live.NewFeed(watched,
@@ -535,6 +544,7 @@ func Run(opts Options) {
 		},
 		Changed: func() {
 			fyne.Do(func() {
+				showFinals() // le réglage est celui du compte relié
 				hands.refresh()
 				mini.paint()
 			})
@@ -597,7 +607,9 @@ func Run(opts Options) {
 			showError(err, w)
 		}
 		mini.check(on)
+		hotkey.apply()
 	}
+	hands.finals = finalsOn()
 	handsView := hands.view()
 	hands.setAccess(nil, syncMode())
 
@@ -822,6 +834,7 @@ func Run(opts Options) {
 		}
 		if t := (linkedTo{cfg.BaseURL, cfg.Token}); target.Swap(t) != any(t) {
 			access = nil
+			showFinals()
 			hands.setAccess(nil, syncMode())
 			syncer.Kick()
 		}
@@ -915,6 +928,10 @@ func Run(opts Options) {
 					return
 				}
 				refreshTokenState()
+				if r.verified {
+					access = who
+					showFinals()
+				}
 				updateSendState()
 				done(r)
 			})
@@ -1299,13 +1316,15 @@ func Run(opts Options) {
 		opts.Hidden = false
 	}
 	w.Resize(windowSize)
+	if starErr != nil {
+		firstShow = func() {
+			showError(errors.New(i18n.T("Your saved stars could not be read (%v). Those already sent are still on LeakPok.", starErr)), w)
+		}
+	}
 	if !opts.Hidden {
 		showWindow()
 		if opts.InstallError != nil {
 			showError(errors.New(installErrorText(opts.InstallError)), w)
-		}
-		if starErr != nil {
-			showError(errors.New(i18n.T("Your saved stars could not be read (%v). Those already sent are still on LeakPok.", starErr)), w)
 		}
 	}
 	a.Run()
@@ -1356,7 +1375,7 @@ func whatIsSent(mode api.SyncMode, finals bool) string {
 			"your whole history and can take a while: leave the app open (it keeps running in the " +
 			"notification area).")
 	case api.SyncFirstImport:
-		return i18n.T("Your free account includes one import of your whole history. After it, only the hands you star are sent.")
+		return i18n.T("Your free account includes one import of your whole history. After it, only the hands you star and your final tables are sent.")
 	case api.SyncStarredOnly:
 		return i18n.T("Only the hands you star in the Hands tab are sent. Everything else stays on this computer.")
 	}

@@ -145,6 +145,13 @@ func (f *playersField) FocusGained() {
 	f.Entry.TypedShortcut(&fyne.ShortcutSelectAll{})
 }
 
+// MouseDown : reprendre le clavier à chaque clic. Pour Fyne, le champ garde le focus quand le joueur va cliquer
+// sur sa table ; FocusGained ne revient pas, et les chiffres partiraient à la table.
+func (f *playersField) MouseDown(e *desktop.MouseEvent) {
+	f.take()
+	f.Entry.MouseDown(e)
+}
+
 func (f *playersField) release() {
 	if c := fyne.CurrentApp().Driver().CanvasForObject(f); c != nil && c.Focused() == f {
 		c.Unfocus()

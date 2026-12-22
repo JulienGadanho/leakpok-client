@@ -158,6 +158,10 @@ func TestMiniWindow(t *testing.T) {
 	if kept == 0 {
 		t.Fatal("a click in the field must take the keyboard")
 	}
+	again := kept
+	if m.pad.field.MouseDown(&desktop.MouseEvent{}); kept <= again {
+		t.Fatal("a second click, after one on the table, must take it again")
+	}
 	m.pad.field.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
 	if kept != 0 || canvasOf.Focused() != nil {
 		t.Fatal("the keyboard must go back to the table")

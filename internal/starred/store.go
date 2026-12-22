@@ -63,6 +63,8 @@ type Store struct {
 
 	mu   sync.Mutex
 	data file
+	gone map[string]time.Time // retraits de cette session : une étoile remise doit être plus récente
+	lost error                // fichier présent mais illisible : ne pas l'écraser
 }
 
 // Path : à côté de config.json, donc effacé lui aussi à la désinstallation.
@@ -77,13 +79,18 @@ func Path() (string, error) {
 // Open lit path. Un fichier illisible est mis de côté (.bad) : l'app démarre avec une liste vide, et
 // err le signale.
 func Open(path string) (*Store, error) {
-	s := &Store{path: path}
+	s := &Store{path: path, gone: map[string]time.Time{}}
 	s.data.Cursor = map[string]string{}
 	b, err := os.ReadFile(path)
+	for try := 0; try < 5 && err != nil && !errors.Is(err, os.ErrNotExist); try++ {
+		time.Sleep(100 * time.Millisecond) // tenu par un antivirus
+		b, err = os.ReadFile(path)
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
 	}
 	if err != nil {
+		s.lost = err
 		return s, err
 	}
 	var d file
@@ -134,6 +141,9 @@ func (s *Store) find(uid string) *Entry {
 
 // save : appelé sous mu.
 func (s *Store) save() error {
+	if s.lost != nil {
+		return s.lost
+	}
 	b, err := json.MarshalIndent(&s.data, "", " ")
 	if err != nil {
 		return err
@@ -160,7 +170,7 @@ func (s *Store) Star(h live.Hand) error {
 		return nil
 	}
 	if e == nil {
-		e = &Entry{UID: h.UID, ClientRef: newRef(), Account: s.data.Account}
+		e = &Entry{UID: h.UID, ClientRef: newRef(), Account: s.data.Account, UpdatedAt: s.gone[h.UID]}
 		s.data.Entries = append(s.data.Entries, e)
 	}
 	e.Room, e.Raw = h.Room, h.Raw
@@ -340,6 +350,7 @@ func (s *Store) removeDone(batch []Entry, results []api.StarredResult, now time.
 		switch {
 		case e == nil || !e.UpdatedAt.Equal(b.UpdatedAt): // étoile remise entre-temps
 		case done[b.UID]:
+			s.gone[e.UID] = e.UpdatedAt
 			s.drop(e)
 		default:
 			e.RetryAt = now.Add(retryTemporary)
@@ -361,6 +372,9 @@ func (s *Store) merge(p *api.StarredPage, advance bool) (complete bool, err erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	complete = advance
+	if len(p.Hands) == 0 && (p.NextSince == "" || p.NextSince == s.data.Cursor[s.data.Account]) {
+		return complete, nil // rien de neuf : pas d'écriture
+	}
 	for _, r := range p.Hands {
 		if r.UID == "" {
 			continue
@@ -382,6 +396,7 @@ func (s *Store) merge(p *api.StarredPage, advance bool) (complete bool, err erro
 		if e.Pending {
 			complete = false
 		} else if r.Removed {
+			s.gone[e.UID] = r.UpdatedAt
 			s.drop(e)
 			continue
 		} else {

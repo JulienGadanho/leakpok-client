@@ -237,3 +237,19 @@ func TestFeedIgnoresOldHands(t *testing.T) {
 		t.Fatalf("%+v", h)
 	}
 }
+
+// Archive recopiée ce soir : ses fichiers sont récents, mais pas leurs mains. On ne les relit pas toutes.
+func TestCopiedArchiveIsNotFollowed(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	old := now.Add(-300 * 24 * time.Hour)
+	path := filepath.Join(dir, "old.txt")
+	if err := os.WriteFile(path, []byte(hand(1, old)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	os.Chtimes(path, old, old) // la date de création reste celle d'aujourd'hui
+	f := NewFeed(func() []config.Folder { return []config.Folder{{Room: "winamax", Path: dir}} }, func() {})
+	f.poll(context.Background(), now)
+	if len(f.files) != 0 || len(f.Hands()) != 0 {
+		t.Fatalf("%d files followed", len(f.files))
+	}
+}

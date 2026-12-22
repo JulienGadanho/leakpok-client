@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/JulienGadanho/leakpok-client/internal/api"
@@ -44,11 +45,13 @@ type Syncer struct {
 	store *Store
 	hooks Hooks
 	kick  chan struct{}
+	stale atomic.Bool // droits à relire au prochain passage
 
 	token    string
 	who      *api.WhoAmI
 	accessAt time.Time
 	pullAt   time.Time
+	putAt    time.Time // pas d'étoile envoyée avant (plafond atteint)
 	finalsAt time.Time // pas de table finale avant (plafond atteint)
 	denied   bool      // token refusé : silence jusqu'au prochain
 	delay    time.Duration
@@ -66,22 +69,30 @@ func (y *Syncer) Kick() {
 	}
 }
 
+// Refresh : comme Kick, en relisant les droits du compte.
+func (y *Syncer) Refresh() {
+	y.stale.Store(true)
+	y.Kick()
+}
+
 func (y *Syncer) Run(ctx context.Context) {
 	for {
 		wait, forced := y.next(y.step(ctx, time.Now()))
-		kick := y.kick
-		if forced {
-			kick = nil // le serveur demande d'attendre : un clic n'abrège pas
-		}
 		t := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return
-		case <-kick:
-			t.Stop()
-		case <-t.C:
+		for waiting := true; waiting; {
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-y.kick:
+				// Le serveur demande d'attendre : un clic n'abrège pas, un autre compte si.
+				_, token := y.hooks.Remote()
+				waiting = forced && token == y.token
+			case <-t.C:
+				waiting = false
+			}
 		}
+		t.Stop()
 	}
 }
 
@@ -103,13 +114,19 @@ func (y *Syncer) next(err error) (wait time.Duration, forced bool) {
 func (y *Syncer) step(ctx context.Context, now time.Time) error {
 	remote, token := y.hooks.Remote()
 	if token != y.token {
+		if y.token != "" {
+			// Autre compte, ou délié : les étoiles posées d'ici là iront au prochain compte relié.
+			if err := y.store.SetAccount(""); err != nil {
+				return err
+			}
+		}
 		y.token, y.who, y.denied = token, nil, false
-		y.accessAt, y.pullAt, y.finalsAt = time.Time{}, time.Time{}, time.Time{}
+		y.accessAt, y.pullAt, y.putAt, y.finalsAt = time.Time{}, time.Time{}, time.Time{}, time.Time{}
 	}
 	if token == "" || y.denied {
 		return nil
 	}
-	if y.who == nil || now.Sub(y.accessAt) >= accessEvery {
+	if y.stale.Swap(false) || y.who == nil || now.Sub(y.accessAt) >= accessEvery {
 		who, err := remote.CheckToken()
 		if _, cur := y.hooks.Remote(); cur != token {
 			return nil // délié ou relié à un autre compte pendant l'appel
@@ -196,6 +213,9 @@ func (y *Syncer) push(ctx context.Context, remote Remote, now time.Time) error {
 	size := y.batch()
 	for ctx.Err() == nil {
 		put, remove := y.store.next(size, now)
+		if y.putAt.After(now) {
+			put = nil
+		}
 		if len(put) == 0 && len(remove) == 0 {
 			return nil
 		}
@@ -205,7 +225,13 @@ func (y *Syncer) push(ctx context.Context, remote Remote, now time.Time) error {
 			}
 		}
 		if len(put) > 0 {
-			if err := y.put(ctx, remote, put, now); err != nil {
+			err := y.put(ctx, remote, put, now)
+			var limit *api.RateLimitError
+			if errors.As(err, &limit) { // les retraits et le relevé continuent
+				y.putAt = now.Add(max(limit.After, firstRetry))
+				continue
+			}
+			if err != nil {
 				return err
 			}
 		}

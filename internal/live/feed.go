@@ -98,7 +98,10 @@ func (f *Feed) poll(ctx context.Context, now time.Time) bool {
 		f.lastWalk = now
 		alive := map[string]bool{}
 		for _, dir := range f.folders() {
-			hh.Walk(ctx, dir.Path, false, now.Add(-Window), now, func(path string, _ fs.FileInfo) error {
+			hh.Walk(ctx, dir.Path, false, now.Add(-Window), now, func(path string, info fs.FileInfo) error {
+				if info.ModTime().Before(now.Add(-Window)) {
+					return nil // archive recopiée : fichier récent, mains anciennes
+				}
 				if low := strings.ToLower(path); strings.HasSuffix(low, ".txt") || strings.HasSuffix(low, ".xml") {
 					alive[path] = true
 					if f.files[path] == nil {
@@ -135,7 +138,12 @@ func (f *Feed) poll(ctx context.Context, now time.Time) bool {
 				last[h.Room] = played
 			}
 		}
-		fresh = append(fresh, hands...)
+		// Sans attendre la fin du passage : de gros fichiers peuvent n'avoir que quelques mains récentes.
+		for _, h := range hands {
+			if !h.PlayedAt.Before(now.Add(-Window)) {
+				fresh = append(fresh, h)
+			}
+		}
 	}
 	return f.add(fresh, last, now)
 }

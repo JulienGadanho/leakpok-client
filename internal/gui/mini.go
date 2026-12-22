@@ -244,6 +244,7 @@ func (m *miniWindow) show() {
 	m.shown = true
 	if m.hwnd != 0 {
 		m.win.Show() // Fyne la remet où elle était
+		m.place()
 		platform.KeepOnTop(m.hwnd)
 		return
 	}
@@ -257,6 +258,13 @@ func (m *miniWindow) show() {
 	}
 	if m.hwnd != 0 {
 		platform.MakeOverlay(m.hwnd)
+		m.place()
+	}
+}
+
+// place met l'icône à sa place, ou dans un écran qui existe encore si le sien a été débranché.
+func (m *miniWindow) place() {
+	if m.hwnd != 0 {
 		platform.PlaceWindow(m.hwnd, m.x, m.y, m.placed)
 		m.x, m.y = platform.WindowPos(m.hwnd)
 	}
@@ -333,9 +341,10 @@ func (m *miniWindow) expand(on bool) {
 	if !on {
 		m.pad.leave()
 		m.fit(false)
-		platform.MoveWindow(m.hwnd, m.x, m.y)
+		m.place()
 		return
 	}
+	m.place()
 	m.load()
 	m.paint()
 	m.settle("")
@@ -349,8 +358,8 @@ func (m *miniWindow) expand(on bool) {
 		m.fit(true)
 		x += m.iconWidth() - w
 	}
-	if bottom > top {
-		y = min(y, bottom-h)
+	if right > left && bottom > top {
+		x, y = max(x, left), max(min(y, bottom-h), top)
 	}
 	platform.MoveWindow(m.hwnd, x, y)
 }

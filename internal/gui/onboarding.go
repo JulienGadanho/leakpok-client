@@ -102,7 +102,7 @@ func (o *onboarding) welcome() fyne.CanvasObject {
 	content := container.NewVBox(
 		wrapped(i18n.T("LeakPok Agent reads your poker hand histories, and nothing else on your computer. With "+
 			"LeakFinder, it sends them to your LeakPok account to be analysed. With LeakPok Run, it sends only the "+
-			"hands you star."), false),
+			"hands you star and your final tables."), false),
 		container.NewBorder(nil, nil, widget.NewLabel(i18n.T("Language")), nil, langSel),
 	)
 	if !o.canInstall {

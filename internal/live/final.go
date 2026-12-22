@@ -79,13 +79,12 @@ type Summary struct {
 }
 
 var (
-	sumHeadRE   = regexp.MustCompile(`^\x{FEFF}?Winamax Poker - Tournament summary : .*\((\d+)\)(.*)`)
-	sumPlaceRE  = regexp.MustCompile(`(?m)^You finished in (\d+)`)
-	sumCountRE  = regexp.MustCompile(`(?m)^Registered players : (\d+)`)
-	sumModeRE   = regexp.MustCompile(`(?m)^Mode : (\S+)`)
-	sumTypeRE   = regexp.MustCompile(`(?mi)^Type : (?:qualifier|satellite|wys)\b`)
-	sumTicketRE = regexp.MustCompile(`(?mi)^You won .*ticket`)
-	sumCashRE   = regexp.MustCompile(`(?m)^You won .*\d€`)
+	sumHeadRE  = regexp.MustCompile(`^\x{FEFF}?Winamax Poker - Tournament summary : .*\((\d+)\)(.*)`)
+	sumPlaceRE = regexp.MustCompile(`(?m)^You finished in (\d+)`)
+	sumCountRE = regexp.MustCompile(`(?m)^Registered players : (\d+)`)
+	sumModeRE  = regexp.MustCompile(`(?m)^Mode : (\S+)`)
+	sumTypeRE  = regexp.MustCompile(`(?mi)^Type : (?:qualifier|satellite|wys)\b`)
+	sumWonRE   = regexp.MustCompile(`(?m)^You won (.*)`)
 )
 
 func parseSummary(t string) (id string, s Summary, ok bool) {
@@ -103,8 +102,24 @@ func parseSummary(t string) (id string, s Summary, ok bool) {
 	}
 	s.Entries = atoi(first(sumCountRE, t))
 	s.SNG = first(sumModeRE, t) == "sng"
-	s.Satellite = sumTypeRE.MatchString(t) || sumTicketRE.MatchString(t) && !sumCashRE.MatchString(t)
+	s.Satellite = sumTypeRE.MatchString(t) || ticketOnly(first(sumWonRE, t))
 	return m[1], s, true
+}
+
+// ticketOnly : « 20€ + Ticket 5€ + Bounty 12.50€ », chaque partie facultative. Un ticket sans argent est un
+// gain de satellite.
+func ticketOnly(won string) bool {
+	ticket, cash := false, false
+	for part := range strings.SplitSeq(strings.ToLower(won), "+") {
+		part = strings.TrimSpace(part)
+		switch {
+		case strings.HasPrefix(part, "ticket"):
+			ticket = true
+		case strings.ContainsAny(part, "0123456789") && !strings.HasPrefix(part, "bounty"):
+			cash = true
+		}
+	}
+	return ticket && !cash
 }
 
 func satellite(room, name string) bool {
@@ -241,7 +256,7 @@ func (f *Finder) Find(ctx context.Context, from, checked time.Time, rooms []stri
 	due := f.last.IsZero()
 	if !due && now.Sub(f.last) >= scanEvery {
 		for k, t := range tours(f.Live()) {
-			due = due || f.seen[k] != len(t) && now.Sub(t[len(t)-1].PlayedAt) >= overAfter
+			due = due || len(t) > f.seen[k] && now.Sub(t[len(t)-1].PlayedAt) >= overAfter
 		}
 	}
 	if !due {
@@ -279,8 +294,8 @@ func (f *Finder) Find(ctx context.Context, from, checked time.Time, rooms []stri
 			seats[i] = h.Seat
 		}
 		r, start := detect(seats, end.Room, end.Tournament, s, 0)
-		// Sans récapitulatif, un Sit & Go dont la table se vide passerait pour une table finale.
-		if s.Satellite || r != ruleSeat && r != rulePlace && !(r == ruleShort && end.Room == "winamax") {
+		// Une table qui se vide ne suffit pas : sans récapitulatif, ce peut être un Sit & Go, ou un tournoi en cours.
+		if s.Satellite || r != ruleSeat && r != rulePlace && !(r == ruleShort && end.Room == "winamax" && s.Place > 0) {
 			continue
 		}
 		finals = append(finals, t[start:]...)
@@ -299,7 +314,7 @@ func (f *Finder) scan(ctx context.Context, since, now time.Time) (scanned, bool)
 	seen := map[string]bool{}
 	for _, dir := range f.Folders() {
 		hh.Walk(ctx, dir.Path, false, since, now, func(path string, info fs.FileInfo) error {
-			if !strings.EqualFold(filepath.Ext(path), ".txt") {
+			if !strings.EqualFold(filepath.Ext(path), ".txt") || info.ModTime().Before(since) {
 				return nil
 			}
 			data, _ := readFrom(path, 0)

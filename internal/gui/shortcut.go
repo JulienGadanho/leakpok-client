@@ -169,6 +169,9 @@ func (s *hotkeySetting) apply() bool {
 	}
 	s.entry.SetText(k.label())
 	s.clear.Enable()
+	if s.cfg.Mini.Manual {
+		return true // case décochée : le raccourci reste aux autres applications
+	}
 	stop, err := platform.RegisterHotkey(k.mods(), k.vk(), s.pressed)
 	if errors.Is(err, platform.ErrHotkeyTaken) {
 		s.hint.SetText(i18n.T("%s is already used by another application: choose another shortcut.", k.label()))

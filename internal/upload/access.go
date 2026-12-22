@@ -52,12 +52,11 @@ func ApplyMode(cfg *config.Config, mode api.SyncMode) {
 }
 
 // finishImport ferme l'import unique une fois l'historique entièrement reçu. S'il reste un fichier en
-// cours d'écriture ou une partie rejetée, l'import reste ouvert et l'envoi suivant réessaie. Un envoi
-// complet où le serveur ne prend plus rien ferme aussi l'import : ce qui reste, il le refuse.
+// cours d'écriture ou une partie rejetée, l'import reste ouvert et l'envoi suivant réessaie. Même
+// quand le serveur ne prend plus rien : son refus peut être passager, et il ferme lui-même un import inactif.
 // Un échec de la fermeture n'est pas un échec de l'envoi : elle sera redemandée.
 func finishImport(s server, cfg *config.Config, res *SendResult) error {
-	stuck := res.Received == 0 && res.Skipped == 0
-	if cfg.SyncMode != string(api.SyncFirstImport) || !res.Full || !(res.Complete || stuck) {
+	if cfg.SyncMode != string(api.SyncFirstImport) || !res.Full || !res.Complete {
 		return nil
 	}
 	sync, err := s.FinishImport()

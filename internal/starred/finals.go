@@ -85,7 +85,7 @@ func (s *Store) addFinals(hands []live.Hand, now time.Time) error {
 		}
 	}
 	s.data.Finals = slices.DeleteFunc(s.data.Finals, func(e *Entry) bool {
-		return !e.Pending && now.Sub(e.StarredAt) > keepFinals
+		return now.Sub(e.StarredAt) > keepFinals
 	})
 	f.Checked = now
 	return s.save()

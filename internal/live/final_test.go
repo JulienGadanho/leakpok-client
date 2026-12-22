@@ -67,6 +67,14 @@ func TestDetectSharedCases(t *testing.T) {
 	}
 }
 
+func TestTicketOnly(t *testing.T) {
+	for won, want := range map[string]bool{"Ticket 50€": true, "Ticket 50€ + Bounty 3€": true, "20€ + Ticket 5€": false, "457.41€ + Bounty 12€": false, "": false} {
+		if ticketOnly(won) != want {
+			t.Errorf("%q", won)
+		}
+	}
+}
+
 func TestSeating(t *testing.T) {
 	for file, want := range map[string]string{
 		"winamax.txt": "1212579901 0007 6 6", "pokerstars.txt": "1878551770 145 8", "pokerstars_fr.txt": "7731345356 2 6", "gg.txt": "590413004 10 8",
@@ -125,6 +133,9 @@ func TestFinder(t *testing.T) {
 	tour(106, 7, 7, now.Add(-20*time.Minute)) // Sit & Go qualificatif
 	write("b(105)_summary.txt", "Winamax Poker - Tournament summary : MONSTER(105)\nRegistered players : 90\nMode : tt\nType : normal\nYou finished in 5th place\n", now)
 	write("b(106)_summary.txt", "Winamax Poker - Tournament summary : MONSTER(106)\nMode : tt\nType : qualifier\nYou finished in 1st place\n", now)
+
+	write("b(104)_summary.txt", "Winamax Poker - Tournament summary : MONSTER(104)\nMode : tt\nType : normal\nYou finished in 3rd place\n", now)
+	tour(107, 6, 3, now.Add(-time.Hour)) // table qui se vide, sans récapitulatif : peut-être un Sit & Go
 
 	var recent []Hand
 	f := &Finder{Folders: func() []config.Folder { return []config.Folder{{Room: "winamax", Path: dir}} },

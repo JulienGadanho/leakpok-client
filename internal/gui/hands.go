@@ -198,7 +198,7 @@ func (t *handsTab) rebuild() {
 		t.notice.SetText(i18n.T("Your LeakPok account does not include starred hands yet."))
 	} else if t.starWait {
 		t.notice.SetText(i18n.T("LeakPok.com does not receive starred hands yet. Your stars are saved on this computer and will be sent as soon as it does."))
-	} else if t.finals {
+	} else if t.finals && t.mode == api.SyncStarredOnly {
 		t.notice.SetText(i18n.T("Star a hand to find it in your Run favorites. Your final tables are sent to Run too, " +
 			"after each tournament (see Settings). Hands are sent as your poker room wrote them, screen names included."))
 	} else if t.mode == api.SyncStarredOnly {
